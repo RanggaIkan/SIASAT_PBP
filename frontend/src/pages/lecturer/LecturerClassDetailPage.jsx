@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CalendarDays,
@@ -34,7 +34,6 @@ import {
   Modal,
   Skeleton,
   StatusBadge,
-  Tabs,
 } from '../../components/ui';
 
 function extractPayload(res) {
@@ -76,7 +75,12 @@ function todayDateInput() {
 
 export function LecturerClassDetailPage() {
   const { classId } = useParams();
-  const [activeTab, setActiveTab] = useState('participants');
+  const location = useLocation();
+  const activeView = location.pathname.endsWith('/attendance')
+    ? 'attendance'
+    : location.pathname.endsWith('/grades')
+      ? 'grades'
+      : 'participants';
 
   const [classInfo, setClassInfo] = useState(null);
   const [loadingClassInfo, setLoadingClassInfo] = useState(true);
@@ -278,9 +282,9 @@ export function LecturerClassDetailPage() {
 
   useEffect(() => {
     fetchClassHeader();
-    fetchParticipants();
-    fetchSessions();
-    fetchGrades();
+    if (activeView === 'participants') fetchParticipants();
+    if (activeView === 'attendance') fetchSessions();
+    if (activeView === 'grades') fetchGrades();
     return () => {
       headerReqRef.current += 1;
       participantsReqRef.current += 1;
@@ -288,7 +292,7 @@ export function LecturerClassDetailPage() {
       gradesReqRef.current += 1;
       recapReqRef.current += 1;
     };
-  }, [fetchClassHeader, fetchParticipants, fetchSessions, fetchGrades]);
+  }, [activeView, fetchClassHeader, fetchParticipants, fetchSessions, fetchGrades]);
 
   // Tab 2 handlers
   const openCreateSessionModal = () => {
@@ -614,23 +618,6 @@ export function LecturerClassDetailPage() {
     [revisionModalError]
   );
 
-  const tabItems = [
-    {
-      key: 'participants',
-      label: 'Daftar Peserta',
-      badge: participants.length,
-    },
-    {
-      key: 'sessions',
-      label: 'Pertemuan & Presensi',
-      badge: sessions.length,
-    },
-    {
-      key: 'grades',
-      label: 'Penilaian Akhir',
-    },
-  ];
-
   const courseCode = classInfo?.course?.course_code ?? classInfo?.course_code ?? '—';
   const courseName =
     classInfo?.course?.course_name ?? classInfo?.course_name ?? 'Detail Kelas';
@@ -698,10 +685,28 @@ export function LecturerClassDetailPage() {
         </Card>
       )}
 
-      <Tabs tabs={tabItems} activeKey={activeTab} onChange={setActiveTab} />
+      <nav aria-label="Navigasi kelas" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {[
+          { key: 'participants', label: 'Daftar Peserta', to: `/lecturer/classes/${classId}` },
+          { key: 'attendance', label: 'Presensi', to: `/lecturer/classes/${classId}/attendance` },
+          { key: 'grades', label: 'Penilaian', to: `/lecturer/classes/${classId}/grades` },
+        ].map((item) => (
+          <Link
+            key={item.key}
+            to={item.to}
+            aria-current={activeView === item.key ? 'page' : undefined}
+            className={`inline-flex min-h-10 items-center rounded-lg px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 ${
+              activeView === item.key
+                ? 'bg-[#EEF2FF] text-[#4338CA]'
+                : 'text-[#64748B] hover:bg-slate-100 hover:text-[#1E293B]'
+            }`}
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
 
-      {/* TAB 1: DAFTAR PESERTA */}
-      {activeTab === 'participants' && (
+      {activeView === 'participants' && (
         <div className="space-y-4">
           {participantsError && <AlertBanner error={participantsError} />}
 
@@ -768,8 +773,7 @@ export function LecturerClassDetailPage() {
         </div>
       )}
 
-      {/* TAB 2: PERTEMUAN & PRESENSI */}
-      {activeTab === 'sessions' && (
+      {activeView === 'attendance' && (
         <div className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -956,8 +960,7 @@ export function LecturerClassDetailPage() {
         </div>
       )}
 
-      {/* TAB 3: PENILAIAN AKHIR */}
-      {activeTab === 'grades' && (
+      {activeView === 'grades' && (
         <div className="space-y-4">
           {gradesError && <AlertBanner error={gradesError} />}
           {gradeActionError && (

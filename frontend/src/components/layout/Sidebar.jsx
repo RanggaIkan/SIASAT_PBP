@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import {
   BookOpen,
   CalendarDays,
@@ -35,11 +35,28 @@ const NAV_BY_ROLE = {
   ],
   lecturer: [
     { label: 'Kelas Diampu', to: '/lecturer/classes', icon: Presentation },
+    { label: 'Presensi', to: '/lecturer/attendance', icon: CheckSquare },
+    { label: 'Penilaian Kelas', to: '/lecturer/grades', icon: ClipboardList },
   ],
 }
 
 export function Sidebar({ role, open, onClose, onLogout }) {
   const items = NAV_BY_ROLE[role] || []
+  const location = useLocation()
+
+  const isCurrentItem = (item, routeActive) => {
+    if (role !== 'lecturer') return routeActive
+    if (item.to === '/lecturer/classes') {
+      return routeActive && !location.pathname.endsWith('/attendance') && !location.pathname.endsWith('/grades')
+    }
+    if (item.to === '/lecturer/attendance') {
+      return routeActive || location.pathname.endsWith('/attendance')
+    }
+    if (item.to === '/lecturer/grades') {
+      return routeActive || location.pathname.endsWith('/grades')
+    }
+    return routeActive
+  }
 
   useEffect(() => {
     if (!open) return undefined
@@ -84,7 +101,7 @@ export function Sidebar({ role, open, onClose, onLogout }) {
               onClick={onClose}
               className={({ isActive }) =>
                 `flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 ${
-                  isActive
+                  isCurrentItem(item, isActive)
                     ? 'bg-[#EEF2FF] text-[#4338CA] rounded-xl font-semibold'
                     : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B] rounded-xl font-medium'
                 }`
@@ -96,7 +113,7 @@ export function Sidebar({ role, open, onClose, onLogout }) {
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {isActive && (
+                  {isCurrentItem(item, isActive) && (
                     <span
                       className="h-1.5 w-1.5 rounded-full bg-[#4F46E5] shrink-0"
                       aria-hidden="true"

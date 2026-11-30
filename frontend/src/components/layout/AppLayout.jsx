@@ -16,11 +16,19 @@ const ROUTE_TITLES = [
   ['/student/schedule', 'Jadwal Kuliah'],
   ['/student/attendance', 'Presensi Perkuliahan'],
   ['/student/transcript', 'Kartu Hasil Studi (KHS)'],
+  ['/lecturer/attendance', 'Presensi'],
+  ['/lecturer/grades', 'Penilaian Kelas'],
   ['/lecturer/classes/', 'Detail Kelas Perkuliahan'],
   ['/lecturer/classes', 'Kelas Diampu'],
 ]
 
 function inferTitle(pathname) {
+  if (/^\/lecturer\/classes\/[^/]+\/attendance$/.test(pathname)) {
+    return 'Presensi Kelas'
+  }
+  if (/^\/lecturer\/classes\/[^/]+\/grades$/.test(pathname)) {
+    return 'Penilaian Kelas'
+  }
   const match = ROUTE_TITLES.find(([prefix]) => pathname.startsWith(prefix))
   return match ? match[1] : 'SIASAT'
 }

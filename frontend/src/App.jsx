@@ -147,6 +147,38 @@ export function App() {
               }
             />
             <Route
+              path="/lecturer/attendance"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerClassesPage view="attendance" />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/grades"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerClassesPage view="grades" />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/classes/:classId/attendance"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerClassDetailPage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/classes/:classId/grades"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerClassDetailPage />
+                </RoleShell>
+              }
+            />
+            <Route
               path="/lecturer/classes/:classId"
               element={
                 <RoleShell role="lecturer">

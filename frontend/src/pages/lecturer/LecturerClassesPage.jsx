@@ -22,10 +22,30 @@ function formatTimeRange(start, end) {
   return `${formatTimeHm(start)}–${formatTimeHm(end)}`;
 }
 
-export function LecturerClassesPage() {
+export function LecturerClassesPage({ view = 'overview' }) {
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const pageContent = {
+    overview: {
+      title: 'Kelas Diampu',
+      description: 'Pilih kelas paralel untuk melihat peserta dan informasi kelas.',
+      action: 'Buka Kelas',
+      suffix: '',
+    },
+    attendance: {
+      title: 'Presensi',
+      description: 'Pilih kelas untuk mengelola pertemuan dan presensi mahasiswa.',
+      action: 'Kelola Presensi',
+      suffix: '/attendance',
+    },
+    grades: {
+      title: 'Penilaian Kelas',
+      description: 'Pilih kelas untuk mengisi, menerbitkan, atau merevisi nilai.',
+      action: 'Kelola Penilaian',
+      suffix: '/grades',
+    },
+  }[view];
 
   useEffect(() => {
     let active = true;
@@ -54,10 +74,10 @@ export function LecturerClassesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-heading text-2xl font-bold text-[#1E293B]">
-          Kelas Diampu
+          {pageContent.title}
         </h1>
         <p className="mt-1 text-sm text-[#64748B]">
-          Pilih kelas paralel untuk mengelola pertemuan, presensi, dan penilaian akhir.
+          {pageContent.description}
         </p>
       </div>
 
@@ -158,10 +178,10 @@ export function LecturerClassesPage() {
 
                 <div className="mt-5 border-t border-slate-100 pt-4">
                   <Link
-                    to={`/lecturer/classes/${cls.id}`}
+                    to={`/lecturer/classes/${cls.id}${pageContent.suffix}`}
                     className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#EEF2FF] px-4 text-sm font-medium text-[#4338CA] transition hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40"
                   >
-                    Buka Kelas
+                    {pageContent.action}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 </div>
