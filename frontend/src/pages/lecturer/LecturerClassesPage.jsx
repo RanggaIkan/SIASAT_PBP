@@ -106,7 +106,6 @@ export function LecturerClassesPage({ view = 'overview' }) {
             const semesterName = cls.semester?.name ?? cls.semester_name ?? '';
             const enrolled = Number(cls.enrolled_count ?? 0);
             const quota = Number(cls.quota ?? 0);
-            const ratio = quota > 0 ? Math.min(100, Math.round((enrolled / quota) * 100)) : 0;
 
             return (
               <Card key={cls.id} className="flex flex-col justify-between transition hover:border-indigo-200">
@@ -153,7 +152,7 @@ export function LecturerClassesPage({ view = 'overview' }) {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5 pt-1">
+                  <div className="pt-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="inline-flex items-center gap-1.5 font-medium text-[#64748B]">
                         <Users className="h-3.5 w-3.5" />
@@ -162,16 +161,6 @@ export function LecturerClassesPage({ view = 'overview' }) {
                       <span className="font-mono font-semibold text-[#1E293B]">
                         {enrolled}/{quota}
                       </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          enrolled >= quota && quota > 0
-                            ? 'bg-[#F43F5E]'
-                            : 'bg-[#4F46E5]'
-                        }`}
-                        style={{ width: `${ratio}%` }}
-                      />
                     </div>
                   </div>
                 </div>

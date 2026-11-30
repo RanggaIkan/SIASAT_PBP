@@ -10,6 +10,7 @@ import {
   LockOpen,
   MapPin,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Send,
@@ -784,13 +785,24 @@ export function LecturerClassDetailPage() {
                 Buat sesi pertemuan, buka/tutup presensi, dan kelola rekap kehadiran mahasiswa.
               </p>
             </div>
-            <LoadingButton
-              variant="primary"
-              icon={Plus}
-              onClick={openCreateSessionModal}
-            >
-              Buat Pertemuan
-            </LoadingButton>
+            <div className="flex flex-wrap items-center gap-2">
+              <LoadingButton
+                variant="secondary"
+                icon={RefreshCw}
+                loading={loadingSessions}
+                disabled={loadingSessions}
+                onClick={() => fetchSessions()}
+              >
+                Muat Ulang
+              </LoadingButton>
+              <LoadingButton
+                variant="primary"
+                icon={Plus}
+                onClick={openCreateSessionModal}
+              >
+                Buat Pertemuan
+              </LoadingButton>
+            </div>
           </div>
 
           {sessionsError && <AlertBanner error={sessionsError} />}
