@@ -190,6 +190,9 @@ class MasterAcademicService
                 'is_active' => $isActive,
                 'enrollment_start_at' => $startUtc,
                 'enrollment_end_at' => $endUtc,
+                'enrollment_days' => $data['enrollment_days'] ?? KrsAvailabilityService::DEFAULT_DAYS,
+                'enrollment_daily_start_time' => $data['enrollment_daily_start_time'] ?? KrsAvailabilityService::DEFAULT_START_TIME,
+                'enrollment_daily_end_time' => $data['enrollment_daily_end_time'] ?? KrsAvailabilityService::DEFAULT_END_TIME,
             ]);
 
             if ($isActive) {
@@ -203,6 +206,9 @@ class MasterAcademicService
                 'code' => $semester->code,
                 'enrollment_start_at' => $startUtc->toIso8601ZuluString(),
                 'enrollment_end_at' => $endUtc->toIso8601ZuluString(),
+                'enrollment_days' => $data['enrollment_days'] ?? KrsAvailabilityService::DEFAULT_DAYS,
+                'enrollment_daily_start_time' => $data['enrollment_daily_start_time'] ?? KrsAvailabilityService::DEFAULT_START_TIME,
+                'enrollment_daily_end_time' => $data['enrollment_daily_end_time'] ?? KrsAvailabilityService::DEFAULT_END_TIME,
             ]);
 
             return $semester;
@@ -215,10 +221,25 @@ class MasterAcademicService
             $wasActive = (bool) $semester->is_active;
             $oldStart = $semester->enrollment_start_at?->toIso8601ZuluString();
             $oldEnd = $semester->enrollment_end_at?->toIso8601ZuluString();
+            $oldSchedule = [
+                'enrollment_days' => $semester->enrollment_days ?: KrsAvailabilityService::DEFAULT_DAYS,
+                'enrollment_daily_start_time' => $semester->enrollment_daily_start_time
+                    ? substr((string) $semester->enrollment_daily_start_time, 0, 5)
+                    : KrsAvailabilityService::DEFAULT_START_TIME,
+                'enrollment_daily_end_time' => $semester->enrollment_daily_end_time
+                    ? substr((string) $semester->enrollment_daily_end_time, 0, 5)
+                    : KrsAvailabilityService::DEFAULT_END_TIME,
+            ];
+            $oldOpenClassIds = $semester->availableClasses()->pluck('course_classes.id')->map(fn ($id) => (int) $id)->all();
 
             $isActive = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $wasActive;
             $startUtc = $this->parseToUtc($data['enrollment_start_at']);
             $endUtc = $this->parseToUtc($data['enrollment_end_at']);
+            $schedule = [
+                'enrollment_days' => $data['enrollment_days'] ?? $oldSchedule['enrollment_days'],
+                'enrollment_daily_start_time' => $data['enrollment_daily_start_time'] ?? $oldSchedule['enrollment_daily_start_time'],
+                'enrollment_daily_end_time' => $data['enrollment_daily_end_time'] ?? $oldSchedule['enrollment_daily_end_time'],
+            ];
 
             if ($isActive) {
                 Semester::where('id', '!=', $semester->id)
@@ -232,7 +253,12 @@ class MasterAcademicService
                 'is_active' => $isActive,
                 'enrollment_start_at' => $startUtc,
                 'enrollment_end_at' => $endUtc,
+                ...$schedule,
             ]);
+
+            if (array_key_exists('open_class_ids', $data)) {
+                $semester->availableClasses()->sync(array_map('intval', $data['open_class_ids']));
+            }
 
             if (! $wasActive && $isActive) {
                 AuditLogService::log($actorId, 'semester_activated', 'semesters', $semester->id, [
@@ -254,7 +280,22 @@ class MasterAcademicService
                 ]);
             }
 
-            return $semester->fresh();
+            $newOpenClassIds = array_key_exists('open_class_ids', $data)
+                ? array_values(array_unique(array_map('intval', $data['open_class_ids'])))
+                : $oldOpenClassIds;
+            sort($oldOpenClassIds);
+            sort($newOpenClassIds);
+            if ($oldSchedule !== $schedule || $oldOpenClassIds !== $newOpenClassIds) {
+                AuditLogService::log($actorId, 'krs_availability_updated', 'semesters', $semester->id, [
+                    'code' => $semester->code,
+                    'old_schedule' => $oldSchedule,
+                    'schedule' => $schedule,
+                    'old_open_class_ids' => $oldOpenClassIds,
+                    'open_class_ids' => $newOpenClassIds,
+                ]);
+            }
+
+            return $semester->fresh()->load(['availableClasses.course', 'availableClasses.lecturer.user:id,username,name']);
         });
     }
 

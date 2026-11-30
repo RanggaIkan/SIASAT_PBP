@@ -20,6 +20,7 @@ class SemesterController extends Controller
     {
         $semesters = Semester::orderByDesc('is_active')
             ->orderByDesc('code')
+            ->with(['availableClasses.course', 'availableClasses.lecturer.user:id,username,name'])
             ->get();
 
         return ApiResponse::success($semesters, 'Daftar semester berhasil dimuat.');

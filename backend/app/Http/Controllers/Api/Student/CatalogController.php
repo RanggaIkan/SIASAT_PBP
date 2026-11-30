@@ -38,10 +38,12 @@ class CatalogController extends Controller
             'semester',
         ])
             ->where('semester_id', $semester->id)
+            ->whereIn('id', $semester->availableClasses()->select('course_classes.id'))
             ->whereHas('course', fn ($q) => $q->where('is_active', true))
             ->orderBy('course_id')
             ->orderBy('class_code')
-            ->get();
+            ->get()
+            ->each(fn (CourseClass $courseClass) => $courseClass->setAttribute('is_open_for_enrollment', true));
 
         return ApiResponse::success($classes, 'Katalog kelas berhasil dimuat.');
     }

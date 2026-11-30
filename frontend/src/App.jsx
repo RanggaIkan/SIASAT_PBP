@@ -15,6 +15,7 @@ import TranscriptMonitorPage from './pages/admin/TranscriptMonitorPage'
 import AuditLogsPage from './pages/admin/AuditLogsPage'
 
 import KrsPage from './pages/student/KrsPage'
+import StudyPlanPage from './pages/student/StudyPlanPage'
 import SchedulePage from './pages/student/SchedulePage'
 import AttendancePage from './pages/student/AttendancePage'
 import TranscriptPage from './pages/student/TranscriptPage'
@@ -109,6 +110,14 @@ export function App() {
               element={
                 <RoleShell role="student">
                   <KrsPage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/student/study-plan"
+              element={
+                <RoleShell role="student">
+                  <StudyPlanPage />
                 </RoleShell>
               }
             />
