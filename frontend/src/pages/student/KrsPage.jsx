@@ -281,7 +281,7 @@ export function KrsPage() {
 
   return (
     <div className="space-y-5 pb-24">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
         <div>
           <h2 className="font-heading text-xl font-semibold text-[#1E293B]">
             Kartu Rencana Studi
@@ -290,16 +290,6 @@ export function KrsPage() {
             {semester ? semester.name : 'Pilih kelas paralel untuk semester aktif.'}
           </p>
         </div>
-        {isConfirmed && (
-          <LoadingButton
-            variant="primary"
-            size="md"
-            icon={Download}
-            onClick={handlePrintStudyPlan}
-          >
-            Unduh Kartu KRS (PDF)
-          </LoadingButton>
-        )}
       </div>
 
       {pageError && <AlertBanner error={pageError} />}
@@ -325,14 +315,14 @@ export function KrsPage() {
       )}
 
       <Card
-        padding="px-6 py-5"
-        className="w-full max-w-sm border-indigo-100 bg-indigo-50/70"
+        padding="px-5 py-4"
+        className="w-fit max-w-full border-indigo-100 bg-indigo-50/70"
       >
-        <div>
-          <p className="text-xs font-semibold tracking-wide text-[#64748B]">
-            Total SKS
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
+            <p className="text-xs font-semibold tracking-wide text-[#64748B]">
+              Total SKS
+            </p>
             <p className="mt-1 flex items-baseline gap-2 font-heading">
               <span
                 className={`text-4xl leading-none font-bold ${
@@ -346,6 +336,16 @@ export function KrsPage() {
               </span>
             </p>
           </div>
+          {isConfirmed && (
+            <LoadingButton
+              variant="primary"
+              size="sm"
+              icon={Download}
+              onClick={handlePrintStudyPlan}
+            >
+              Unduh PDF
+            </LoadingButton>
+          )}
         </div>
         {totalSelectedCredits > maxCredits && (
           <p className="text-xs text-[#BE123C] mt-2">
