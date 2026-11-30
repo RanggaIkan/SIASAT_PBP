@@ -1,5 +1,5 @@
-import React from 'react'
-import { CalendarDays, Menu } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { CalendarDays, Clock3, Menu } from 'lucide-react'
 
 const ROLE_LABELS = {
   admin: 'Admin Akademik',
@@ -15,8 +15,30 @@ function getInitials(name) {
 }
 
 export function Topbar({ title, user, activeSemester, semesterOverride, onOpenMenu }) {
+  const [now, setNow] = useState(() => new Date())
   const role = user?.role
   const semester = semesterOverride || activeSemester
+  const dateLabel = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'Asia/Jakarta',
+  }).format(now)
+  const shortDateLabel = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'short',
+    timeZone: 'Asia/Jakarta',
+  }).format(now)
+  const timeLabel = new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Asia/Jakarta',
+  }).format(now)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const identityCode =
     user?.student?.student_number || user?.lecturer?.lecturer_number || null
@@ -37,6 +59,19 @@ export function Topbar({ title, user, activeSemester, semesterOverride, onOpenMe
             {title}
           </h1>
         )}
+        <div
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-50 px-2 py-1.5 text-[11px] font-medium text-[#64748B] sm:gap-2 sm:px-3 sm:text-xs"
+          aria-label={`${dateLabel}, pukul ${timeLabel} WIB`}
+        >
+          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" aria-hidden="true" />
+          <span className="hidden sm:inline">{dateLabel}</span>
+          <span className="sm:hidden">{shortDateLabel}</span>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <Clock3 className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" aria-hidden="true" />
+          <time dateTime={now.toISOString()} className="whitespace-nowrap font-mono text-[#1E293B]">
+            {timeLabel} WIB
+          </time>
+        </div>
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
