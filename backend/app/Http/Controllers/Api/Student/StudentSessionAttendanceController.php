@@ -24,6 +24,17 @@ class StudentSessionAttendanceController extends Controller
         ]);
     }
 
+    public function classmates(Request $request, int $classId): JsonResponse
+    {
+        $result = $this->attendanceService->getStudentClassmates($request->user(), $classId);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar anggota kelas berhasil dimuat.',
+            'data' => $result,
+        ]);
+    }
+
     public function store(Request $request, int $sessionId): JsonResponse
     {
         $result = $this->attendanceService->submitStudentAttendance($request->user(), $sessionId);

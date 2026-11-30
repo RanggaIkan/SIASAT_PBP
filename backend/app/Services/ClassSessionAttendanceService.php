@@ -460,6 +460,53 @@ class ClassSessionAttendanceService
     }
 
     /**
+     * Get the confirmed students in a class for an enrolled student.
+     */
+    public function getStudentClassmates(User $user, int $classId): array
+    {
+        $student = $user->student;
+        if ($student === null) {
+            $this->abortError('FORBIDDEN_CLASS_ACCESS', 'Akses ditolak. Profil mahasiswa tidak ditemukan.', 403);
+        }
+
+        $courseClass = CourseClass::query()
+            ->with('course')
+            ->find($classId);
+
+        if ($courseClass === null) {
+            $this->abortError('RESOURCE_NOT_FOUND', 'Data kelas yang diminta tidak ditemukan.', 404);
+        }
+
+        $auth = Gate::forUser($user)->inspect('viewAsStudent', $courseClass);
+        if ($auth->denied()) {
+            $this->abortError('FORBIDDEN_CLASS_ACCESS', $auth->message(), 403);
+        }
+
+        $classmates = StudyPlanItem::query()
+            ->with(['studyPlan.student.user'])
+            ->where('course_class_id', $courseClass->id)
+            ->whereHas('studyPlan', fn ($query) => $query->where('status', 'confirmed'))
+            ->get()
+            ->sortBy(fn (StudyPlanItem $item) => $item->studyPlan->student->student_number)
+            ->values()
+            ->map(function (StudyPlanItem $item) use ($student) {
+                $classmate = $item->studyPlan->student;
+
+                return [
+                    'student_id' => $classmate->id,
+                    'student_number' => $classmate->student_number,
+                    'name' => $classmate->user->name,
+                    'is_me' => (int) $classmate->id === (int) $student->id,
+                ];
+            });
+
+        return [
+            'course_class' => $courseClass,
+            'classmates' => $classmates->all(),
+        ];
+    }
+
+    /**
      * Idempotent self-check-in attendance submission for an enrolled student when session is open.
      *
      * @return array{data: array, created: bool}

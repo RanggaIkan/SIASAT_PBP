@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarDays, CheckCircle2, Clock, RefreshCw } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, RefreshCw, Users } from 'lucide-react';
 import api, { unwrapData } from '../../lib/api';
 import { formatDayName, formatTimeHm, formatWibTime } from '../../lib/datetime';
 import {
@@ -79,12 +79,17 @@ export function AttendancePage() {
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [refreshingSessions, setRefreshingSessions] = useState(false);
   const [sessionsError, setSessionsError] = useState(null);
+  const [activePanel, setActivePanel] = useState('sessions');
+  const [classmatesByClass, setClassmatesByClass] = useState({});
+  const [loadingClassmatesFor, setLoadingClassmatesFor] = useState(null);
+  const [classmatesError, setClassmatesError] = useState(null);
 
   const [submittingSessionId, setSubmittingSessionId] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const inFlightRef = useRef(new Set());
   const sessionsReqRef = useRef(0);
+  const classmatesReqRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -177,11 +182,57 @@ export function AttendancePage() {
     return null;
   }, [classes, selectedClassId, courseClassMeta]);
 
+  const selectedClassmates = classmatesByClass[String(selectedClassId)] || [];
+
+  useEffect(() => {
+    const classKey = String(selectedClassId || '');
+    if (
+      activePanel !== 'classmates' ||
+      !classKey ||
+      Object.prototype.hasOwnProperty.call(classmatesByClass, classKey)
+    ) {
+      return undefined;
+    }
+
+    let active = true;
+    const reqId = ++classmatesReqRef.current;
+    setLoadingClassmatesFor(classKey);
+    setClassmatesError(null);
+
+    async function loadClassmates() {
+      try {
+        const res = await api.get(`/student/classes/${classKey}/classmates`);
+        if (!active || reqId !== classmatesReqRef.current) return;
+        const payload = unwrapData(res);
+        const roster = Array.isArray(payload?.classmates) ? payload.classmates : [];
+        setClassmatesByClass((prev) => ({ ...prev, [classKey]: roster }));
+      } catch (err) {
+        if (active && reqId === classmatesReqRef.current) {
+          setClassmatesError(err);
+        }
+      } finally {
+        if (active && reqId === classmatesReqRef.current) {
+          setLoadingClassmatesFor(null);
+        }
+      }
+    }
+
+    loadClassmates();
+    return () => {
+      active = false;
+      if (reqId === classmatesReqRef.current) {
+        classmatesReqRef.current += 1;
+      }
+    };
+  }, [activePanel, selectedClassId, classmatesByClass]);
+
   const handleClassChange = (e) => {
     const nextId = e.target.value;
     setSelectedClassId(nextId);
+    setActivePanel('sessions');
     setActionError(null);
     setSuccessMessage('');
+    setClassmatesError(null);
     if (nextId) {
       setSearchParams({ class_id: nextId });
     }
@@ -321,7 +372,7 @@ export function AttendancePage() {
             </select>
           </div>
 
-          {selectedClassId && (
+          {selectedClassId && activePanel === 'sessions' && (
             <LoadingButton
               variant="secondary"
               icon={RefreshCw}
@@ -336,7 +387,6 @@ export function AttendancePage() {
       </div>
 
       {classesError && <AlertBanner error={classesError} />}
-      {sessionsError && <AlertBanner error={sessionsError} />}
       {actionError && (
         <AlertBanner error={actionError} onDismiss={() => setActionError(null)} />
       )}
@@ -404,98 +454,207 @@ export function AttendancePage() {
             </Card>
           )}
 
-          {loadingSessions ? (
-            <Skeleton className="h-64 w-full" />
-          ) : sessions.length === 0 ? (
-            <Card>
-              <EmptyState
-                icon={CalendarDays}
-                title="Belum ada pertemuan"
-                description="Dosen pengampu belum membuat sesi pertemuan untuk kelas ini."
-              />
-            </Card>
-          ) : (
+          <div
+            className="inline-flex rounded-xl border border-slate-200 bg-white p-1"
+            role="group"
+            aria-label="Informasi kelas"
+          >
+            <button
+              type="button"
+              aria-pressed={activePanel === 'sessions'}
+              onClick={() => setActivePanel('sessions')}
+              className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 ${
+                activePanel === 'sessions'
+                  ? 'bg-[#EEF2FF] text-[#4338CA]'
+                  : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B]'
+              }`}
+            >
+              <CalendarDays className="h-4 w-4" aria-hidden="true" />
+              Pertemuan
+            </button>
+            <button
+              type="button"
+              aria-pressed={activePanel === 'classmates'}
+              onClick={() => setActivePanel('classmates')}
+              className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 ${
+                activePanel === 'classmates'
+                  ? 'bg-[#EEF2FF] text-[#4338CA]'
+                  : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B]'
+              }`}
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              Anggota kelas
+              {Object.prototype.hasOwnProperty.call(
+                classmatesByClass,
+                String(selectedClassId)
+              ) && (
+                <span className="font-mono text-xs">
+                  {selectedClassmates.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {activePanel === 'sessions' ? (
             <>
-              <Card title="Daftar Pertemuan" padding="p-0" className="hidden md:block">
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-xs uppercase tracking-wide text-[#64748B]">
-                      <tr>
-                        <th className="px-5 py-3.5 font-semibold">Kelas</th>
-                        <th className="px-5 py-3.5 font-semibold">Pertemuan</th>
-                        <th className="px-5 py-3.5 font-semibold">Topik</th>
-                        <th className="px-5 py-3.5 font-semibold">Tanggal</th>
-                        <th className="px-5 py-3.5 font-semibold">Status Sesi</th>
-                        <th className="px-5 py-3.5 font-semibold">Kehadiran</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {sessions.map((session) => (
-                        <tr
-                          key={session.id}
-                          className="transition-colors hover:bg-slate-50/60"
-                        >
-                          <td className="whitespace-nowrap px-5 py-4 font-medium text-[#1E293B]">
-                            {classDisplayName}
-                          </td>
-                          <td className="whitespace-nowrap px-5 py-4 font-medium text-[#1E293B]">
-                            Pertemuan {session.session_number}
-                          </td>
-                          <td className="px-5 py-4 text-[#1E293B]">
-                            {session.topic || '—'}
-                          </td>
-                          <td className="whitespace-nowrap px-5 py-4 text-[#64748B]">
-                            {formatDateId(session.session_date)}
-                          </td>
-                          <td className="whitespace-nowrap px-5 py-4">
+              {sessionsError && <AlertBanner error={sessionsError} />}
+              {loadingSessions ? (
+                <Skeleton className="h-64 w-full" />
+              ) : sessions.length === 0 ? (
+                <Card>
+                  <EmptyState
+                    icon={CalendarDays}
+                    title="Belum ada pertemuan"
+                    description="Dosen pengampu belum membuat sesi pertemuan untuk kelas ini."
+                  />
+                </Card>
+              ) : (
+                <>
+                  <Card title="Daftar Pertemuan" padding="p-0" className="hidden md:block">
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full text-left text-sm">
+                        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-[#64748B]">
+                          <tr>
+                            <th className="px-5 py-3.5 font-semibold">Kelas</th>
+                            <th className="px-5 py-3.5 font-semibold">Pertemuan</th>
+                            <th className="px-5 py-3.5 font-semibold">Topik</th>
+                            <th className="px-5 py-3.5 font-semibold">Tanggal</th>
+                            <th className="px-5 py-3.5 font-semibold">Status Sesi</th>
+                            <th className="px-5 py-3.5 font-semibold">Kehadiran</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {sessions.map((session) => (
+                            <tr
+                              key={session.id}
+                              className="transition-colors hover:bg-slate-50/60"
+                            >
+                              <td className="whitespace-nowrap px-5 py-4 font-medium text-[#1E293B]">
+                                {classDisplayName}
+                              </td>
+                              <td className="whitespace-nowrap px-5 py-4 font-medium text-[#1E293B]">
+                                Pertemuan {session.session_number}
+                              </td>
+                              <td className="px-5 py-4 text-[#1E293B]">
+                                {session.topic || '—'}
+                              </td>
+                              <td className="whitespace-nowrap px-5 py-4 text-[#64748B]">
+                                {formatDateId(session.session_date)}
+                              </td>
+                              <td className="whitespace-nowrap px-5 py-4">
+                                <StatusBadge
+                                  type="session"
+                                  value={session.attendance_status}
+                                />
+                              </td>
+                              <td className="whitespace-nowrap px-5 py-4">
+                                {renderAttendanceCell(session)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+
+                  <div className="space-y-3 md:hidden">
+                    {sessions.map((session) => (
+                      <Card key={session.id}>
+                        <div className="space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-medium text-[#64748B]">
+                                {classDisplayName}
+                              </p>
+                              <h3 className="mt-0.5 font-heading text-base font-semibold text-[#1E293B]">
+                                Pertemuan {session.session_number}
+                              </h3>
+                            </div>
                             <StatusBadge
                               type="session"
                               value={session.attendance_status}
                             />
-                          </td>
-                          <td className="whitespace-nowrap px-5 py-4">
-                            {renderAttendanceCell(session)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
+                          </div>
 
-              <div className="space-y-3 md:hidden">
-                {sessions.map((session) => (
-                  <Card key={session.id}>
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-medium text-[#64748B]">
-                            {classDisplayName}
+                          <p className="text-sm text-[#1E293B]">
+                            {session.topic || '—'}
                           </p>
-                          <h3 className="mt-0.5 font-heading text-base font-semibold text-[#1E293B]">
-                            Pertemuan {session.session_number}
-                          </h3>
+
+                          <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                            <span className="text-xs text-[#64748B]">
+                              {formatDateId(session.session_date)}
+                            </span>
+                            <div>{renderAttendanceCell(session)}</div>
+                          </div>
                         </div>
-                        <StatusBadge
-                          type="session"
-                          value={session.attendance_status}
-                        />
-                      </div>
+                      </Card>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              {loadingClassmatesFor === String(selectedClassId) ? (
+                <Skeleton className="h-56 w-full" />
+              ) : classmatesError ? (
+                <AlertBanner error={classmatesError} />
+              ) : selectedClassmates.length === 0 ? (
+                <Card>
+                  <EmptyState
+                    icon={Users}
+                    title="Belum ada anggota kelas"
+                    description="Daftar anggota kelas belum tersedia."
+                  />
+                </Card>
+              ) : (
+                <Card
+                  title="Anggota Kelas"
+                  subtitle={`${selectedClassmates.length} mahasiswa`}
+                  padding="p-0"
+                >
+                  <ul className="divide-y divide-slate-100">
+                    {selectedClassmates.map((classmate) => {
+                      const initials = classmate.name
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((part) => part[0])
+                        .join('')
+                        .toUpperCase();
 
-                      <p className="text-sm text-[#1E293B]">
-                        {session.topic || '—'}
-                      </p>
-
-                      <div className="flex items-center justify-between border-t border-slate-100 pt-3">
-                        <span className="text-xs text-[#64748B]">
-                          {formatDateId(session.session_date)}
-                        </span>
-                        <div>{renderAttendanceCell(session)}</div>
-                      </div>
-                    </div>
-                  </Card>
-                ))}
-              </div>
+                      return (
+                        <li
+                          key={classmate.student_id}
+                          className="flex items-center gap-3 px-5 py-3.5"
+                        >
+                          <span
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 font-heading text-sm font-semibold text-[#4338CA]"
+                            aria-hidden="true"
+                          >
+                            {initials}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span className="truncate text-sm font-medium text-[#1E293B]">
+                                {classmate.name}
+                              </span>
+                              {classmate.is_me && (
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-[#64748B]">
+                                  Anda
+                                </span>
+                              )}
+                            </span>
+                            <span className="mt-0.5 block font-mono text-xs text-[#64748B]">
+                              {classmate.student_number}
+                            </span>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
+              )}
             </>
           )}
         </>
