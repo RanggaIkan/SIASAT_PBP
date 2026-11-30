@@ -82,6 +82,11 @@ export function LecturerClassDetailPage() {
     : location.pathname.endsWith('/grades')
       ? 'grades'
       : 'participants';
+  const backDestination = {
+    participants: { to: '/lecturer/classes', label: 'Kelas Diampu' },
+    attendance: { to: '/lecturer/attendance', label: 'Presensi' },
+    grades: { to: '/lecturer/grades', label: 'Penilaian Kelas' },
+  }[activeView];
 
   const [classInfo, setClassInfo] = useState(null);
   const [loadingClassInfo, setLoadingClassInfo] = useState(true);
@@ -629,11 +634,11 @@ export function LecturerClassDetailPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          to="/lecturer/classes"
+          to={backDestination.to}
           className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-[#1E293B] transition hover:bg-slate-50"
         >
           <ArrowLeft className="h-4 w-4" />
-          Kembali ke Kelas Diampu
+          Kembali ke {backDestination.label}
         </Link>
       </div>
 
@@ -685,27 +690,6 @@ export function LecturerClassDetailPage() {
           </div>
         </Card>
       )}
-
-      <nav aria-label="Navigasi kelas" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        {[
-          { key: 'participants', label: 'Daftar Peserta', to: `/lecturer/classes/${classId}` },
-          { key: 'attendance', label: 'Presensi', to: `/lecturer/classes/${classId}/attendance` },
-          { key: 'grades', label: 'Penilaian', to: `/lecturer/classes/${classId}/grades` },
-        ].map((item) => (
-          <Link
-            key={item.key}
-            to={item.to}
-            aria-current={activeView === item.key ? 'page' : undefined}
-            className={`inline-flex min-h-10 items-center rounded-lg px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 ${
-              activeView === item.key
-                ? 'bg-[#EEF2FF] text-[#4338CA]'
-                : 'text-[#64748B] hover:bg-slate-100 hover:text-[#1E293B]'
-            }`}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
 
       {activeView === 'participants' && (
         <div className="space-y-4">
