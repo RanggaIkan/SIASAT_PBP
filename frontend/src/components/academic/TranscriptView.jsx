@@ -175,6 +175,26 @@ export function TranscriptView({ data, loading = false, error = null }) {
                       </td>
                       <td className="px-5 py-3.5 font-medium text-[#1E293B]">
                         {item.course_name}
+                        {published && item.assessment_breakdown?.length > 0 && (
+                          <details className="mt-1.5 text-xs font-normal text-[#64748B]">
+                            <summary className="w-fit cursor-pointer select-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40">
+                              Rincian nilai
+                            </summary>
+                            <ul className="mt-2 space-y-1.5">
+                              {item.assessment_breakdown.map((part, index) => (
+                                <li key={`${part.name}-${index}`} className="flex flex-wrap gap-x-2">
+                                  <span>{part.name}</span>
+                                  <span>{Number(part.score).toFixed(2)}</span>
+                                  <span>({Number(part.weight).toFixed(2)}%)</span>
+                                  <span className="text-[#334155]">Kontribusi {Number(part.weighted_score).toFixed(2)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                            {item.grade_letter !== item.recommended_grade_letter && (
+                              <p className="mt-2">Nilai huruf akhir ditetapkan dosen, berbeda dari rekomendasi sistem ({item.recommended_grade_letter}).</p>
+                            )}
+                          </details>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-5 py-3.5 font-mono text-[13px] text-[#64748B]">
                         {item.class_code}

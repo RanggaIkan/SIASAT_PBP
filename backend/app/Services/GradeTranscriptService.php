@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\AssessmentComponent;
+use App\Models\AssessmentScore;
 use App\Models\CourseClass;
 use App\Models\Grade;
+use App\Models\GradeScaleRange;
 use App\Models\Semester;
 use App\Models\Student;
 use App\Models\StudyPlan;
@@ -27,22 +30,41 @@ class GradeTranscriptService
         'E' => 0.00,
     ];
 
+    public const DEFAULT_COMPONENTS = [
+        ['name' => 'Tugas 1', 'weight' => 10],
+        ['name' => 'Tugas 2', 'weight' => 10],
+        ['name' => 'Kuis', 'weight' => 10],
+        ['name' => 'UTS', 'weight' => 30],
+        ['name' => 'UAS', 'weight' => 40],
+    ];
+
+    public const DEFAULT_GRADE_SCALE = [
+        ['grade_letter' => 'A', 'min_score' => 85, 'grade_point' => 4.00],
+        ['grade_letter' => 'AB', 'min_score' => 80, 'grade_point' => 3.50],
+        ['grade_letter' => 'B', 'min_score' => 70, 'grade_point' => 3.00],
+        ['grade_letter' => 'BC', 'min_score' => 65, 'grade_point' => 2.50],
+        ['grade_letter' => 'C', 'min_score' => 55, 'grade_point' => 2.00],
+        ['grade_letter' => 'D', 'min_score' => 40, 'grade_point' => 1.00],
+        ['grade_letter' => 'E', 'min_score' => 0, 'grade_point' => 0.00],
+    ];
+
     /**
      * Convert numeric score (0-100) to [grade_letter, grade_point] per BR-13.
      *
      * @return array{0: string, 1: float}
      */
-    public function convertScoreToGrade(float $score): array
+    public function convertScoreToGrade(float $score, ?array $gradeScale = null): array
     {
-        return match (true) {
-            $score >= 85.0 => ['A', 4.00],
-            $score >= 80.0 => ['AB', 3.50],
-            $score >= 70.0 => ['B', 3.00],
-            $score >= 65.0 => ['BC', 2.50],
-            $score >= 55.0 => ['C', 2.00],
-            $score >= 40.0 => ['D', 1.00],
-            default => ['E', 0.00],
-        };
+        $scale = $gradeScale ?? self::DEFAULT_GRADE_SCALE;
+        usort($scale, fn (array $a, array $b) => (float) $b['min_score'] <=> (float) $a['min_score']);
+
+        foreach ($scale as $range) {
+            if ($score >= (float) $range['min_score']) {
+                return [$range['grade_letter'], (float) $range['grade_point']];
+            }
+        }
+
+        return ['E', self::GRADE_POINTS['E']];
     }
 
     /**
@@ -52,8 +74,43 @@ class GradeTranscriptService
     {
         $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
 
+        $storedComponents = AssessmentComponent::query()
+            ->where('course_class_id', $courseClass->id)
+            ->orderBy('position')
+            ->get();
+        $componentsConfigured = $storedComponents->isNotEmpty();
+        $components = $componentsConfigured
+            ? $storedComponents->map(fn (AssessmentComponent $component) => [
+                'id' => $component->id,
+                'name' => $component->name,
+                'weight' => (float) $component->weight,
+                'position' => (int) $component->position,
+            ])->all()
+            : array_map(fn (array $component, int $position) => [
+                'id' => null,
+                ...$component,
+                'position' => $position,
+            ], self::DEFAULT_COMPONENTS, array_keys(self::DEFAULT_COMPONENTS));
+
+        $storedScale = GradeScaleRange::query()
+            ->where('course_class_id', $courseClass->id)
+            ->orderByDesc('min_score')
+            ->get();
+        $gradingScale = $storedScale->isNotEmpty()
+            ? $storedScale->map(fn (GradeScaleRange $range) => [
+                'grade_letter' => $range->grade_letter,
+                'min_score' => (float) $range->min_score,
+                'grade_point' => (float) $range->grade_point,
+            ])->all()
+            : self::DEFAULT_GRADE_SCALE;
+
+        $componentIds = $storedComponents->pluck('id')->all();
+        $setupLocked = $componentIds !== [] && AssessmentScore::query()
+            ->whereIn('assessment_component_id', $componentIds)
+            ->exists();
+
         $items = StudyPlanItem::query()
-            ->with(['studyPlan.student.user', 'grade'])
+            ->with(['studyPlan.student.user', 'grade', 'assessmentScores'])
             ->where('course_class_id', $courseClass->id)
             ->whereHas('studyPlan', fn ($query) => $query->where('status', 'confirmed'))
             ->get()
@@ -64,9 +121,27 @@ class GradeTranscriptService
             fn (StudyPlanItem $item) => $item->grade !== null && $item->grade->is_published
         );
 
-        $participants = $items->map(function (StudyPlanItem $item) {
+        $participants = $items->map(function (StudyPlanItem $item) use ($components, $componentsConfigured, $gradingScale) {
             $student = $item->studyPlan->student;
             $grade = $item->grade;
+            $scoreMap = $item->assessmentScores->keyBy('assessment_component_id');
+            $assessmentScores = array_map(function (array $component) use ($scoreMap) {
+                $score = $component['id'] !== null ? $scoreMap->get($component['id']) : null;
+
+                return [
+                    'assessment_component_id' => $component['id'],
+                    'score' => $score ? round((float) $score->score, 2) : null,
+                ];
+            }, $components);
+            $complete = $componentsConfigured && collect($assessmentScores)->every(fn (array $score) => $score['score'] !== null);
+            $weightedTotal = $complete
+                ? round(collect($components)->sum(function (array $component, int $index) use ($assessmentScores) {
+                    return (float) $assessmentScores[$index]['score'] * (float) $component['weight'] / 100;
+                }), 2)
+                : null;
+            [$recommendedLetter, $recommendedPoint] = $weightedTotal !== null
+                ? $this->convertScoreToGrade($weightedTotal, $gradingScale)
+                : [null, null];
 
             return [
                 'study_plan_item_id' => $item->id,
@@ -74,10 +149,17 @@ class GradeTranscriptService
                 'student_number' => $student->student_number,
                 'name' => $student->user->name,
                 'study_program' => $student->study_program,
+                'assessment_scores' => $assessmentScores,
+                'weighted_total' => $weightedTotal,
+                'recommended_grade_letter' => $recommendedLetter,
+                'recommended_grade_point' => $recommendedPoint,
+                'assessment_complete' => $complete,
                 'grade' => $grade !== null ? [
                     'id' => $grade->id,
                     'score' => $grade->score !== null ? round((float) $grade->score, 2) : null,
                     'grade_letter' => $grade->grade_letter,
+                    'recommended_grade_letter' => $grade->recommended_grade_letter ?? $recommendedLetter ?? $grade->grade_letter,
+                    'override_reason' => $grade->override_reason,
                     'grade_point' => round((float) $grade->grade_point, 2),
                     'is_published' => (bool) $grade->is_published,
                     'published_at' => $this->toIsoUtc($grade->published_at),
@@ -87,108 +169,235 @@ class GradeTranscriptService
 
         return [
             'course_class' => $courseClass,
+            'assessment_components' => $components,
+            'grading_scale' => $gradingScale,
+            'grading_setup_configured' => $componentsConfigured && $storedScale->isNotEmpty(),
+            'grading_setup_locked' => $setupLocked,
             'all_published' => $allPublished,
             'participants' => $participants,
         ];
     }
 
-    /**
-     * Save draft grades or revise published grades with mandatory audit reason.
-     */
+    public function saveClassGradingSetup(User $user, int $classId, array $setup): array
+    {
+        $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
+        $this->validateGradingSetup($setup);
+
+        DB::transaction(function () use ($user, $courseClass, $setup) {
+            CourseClass::query()->whereKey($courseClass->id)->lockForUpdate()->firstOrFail();
+            $componentIds = AssessmentComponent::query()
+                ->where('course_class_id', $courseClass->id)
+                ->pluck('id');
+
+            if ($componentIds->isNotEmpty() && AssessmentScore::query()->whereIn('assessment_component_id', $componentIds)->exists()) {
+                $this->abortError(
+                    'GRADING_SETUP_LOCKED',
+                    'Komponen dan bobot tidak dapat diubah setelah dosen mulai memasukkan nilai.',
+                    409
+                );
+            }
+
+            AssessmentComponent::query()->where('course_class_id', $courseClass->id)->delete();
+            GradeScaleRange::query()->where('course_class_id', $courseClass->id)->delete();
+
+            foreach (array_values($setup['assessment_components']) as $position => $component) {
+                AssessmentComponent::query()->create([
+                    'course_class_id' => $courseClass->id,
+                    'name' => trim($component['name']),
+                    'weight' => round((float) $component['weight'], 2),
+                    'position' => $position,
+                ]);
+            }
+
+            foreach ($setup['grading_scale'] as $range) {
+                $letter = strtoupper($range['grade_letter']);
+                GradeScaleRange::query()->create([
+                    'course_class_id' => $courseClass->id,
+                    'grade_letter' => $letter,
+                    'min_score' => round((float) $range['min_score'], 2),
+                    'grade_point' => self::GRADE_POINTS[$letter],
+                ]);
+            }
+
+            AuditLog::query()->create([
+                'user_id' => $user->id,
+                'action' => 'class_grading_setup_updated',
+                'entity' => 'course_classes',
+                'entity_id' => $courseClass->id,
+                'details' => [
+                    'course_class_id' => $courseClass->id,
+                    'assessment_components' => $setup['assessment_components'],
+                    'grading_scale' => $setup['grading_scale'],
+                ],
+                'created_at' => now('UTC'),
+            ]);
+        });
+
+        return $this->getClassGrades($user, $classId);
+    }
+
+    /** Save component scores, calculate weighted totals and handle grade overrides. */
     public function saveClassGrades(User $user, int $classId, array $gradesPayload): array
     {
-        $this->findClassAndAuthorizeLecturer($user, $classId);
+        $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
 
-        DB::transaction(function () use ($user, $classId, $gradesPayload) {
-            CourseClass::query()->where('id', $classId)->lockForUpdate()->firstOrFail();
+        DB::transaction(function () use ($user, $courseClass, $gradesPayload) {
+            CourseClass::query()->whereKey($courseClass->id)->lockForUpdate()->firstOrFail();
+            $components = AssessmentComponent::query()
+                ->where('course_class_id', $courseClass->id)
+                ->orderBy('position')
+                ->get()
+                ->keyBy('id');
+            if ($components->isEmpty()) {
+                $this->abortError('GRADING_SETUP_REQUIRED', 'Simpan komponen dan skala nilai sebelum mengisi nilai mahasiswa.', 409);
+            }
+
+            $scale = GradeScaleRange::query()
+                ->where('course_class_id', $courseClass->id)
+                ->get()
+                ->map(fn (GradeScaleRange $range) => [
+                    'grade_letter' => $range->grade_letter,
+                    'min_score' => (float) $range->min_score,
+                    'grade_point' => (float) $range->grade_point,
+                ])->all();
+            if (count($scale) !== count(self::GRADE_POINTS)) {
+                $scale = self::DEFAULT_GRADE_SCALE;
+            }
 
             $itemsByStudent = StudyPlanItem::query()
-                ->with(['studyPlan', 'grade'])
-                ->where('course_class_id', $classId)
+                ->with('studyPlan')
+                ->where('course_class_id', $courseClass->id)
                 ->whereHas('studyPlan', fn ($query) => $query->where('status', 'confirmed'))
                 ->get()
                 ->keyBy(fn (StudyPlanItem $item) => (int) $item->studyPlan->student_id);
 
             foreach ($gradesPayload as $index => $entry) {
                 $studentId = (int) $entry['student_id'];
-                /** @var StudyPlanItem|null $item */
                 $item = $itemsByStudent->get($studentId);
-
                 if ($item === null) {
-                    $this->abortError(
-                        'VALIDATION_ERROR',
-                        "Mahasiswa dengan ID {$studentId} bukan peserta terdaftar pada kelas ini.",
-                        422,
-                        ["grades.{$index}.student_id" => ['Mahasiswa bukan peserta terdaftar pada kelas ini.']]
+                    $this->abortError('VALIDATION_ERROR', "Mahasiswa dengan ID {$studentId} bukan peserta terdaftar pada kelas ini.", 422, ["grades.{$index}.student_id" => ['Mahasiswa bukan peserta terdaftar pada kelas ini.']]);
+                }
+
+                $existing = Grade::query()->where('study_plan_item_id', $item->id)->lockForUpdate()->first();
+                $published = $existing !== null && $existing->is_published;
+                $revisionReason = trim((string) ($entry['revision_reason'] ?? ''));
+                if ($published && mb_strlen($revisionReason) < 10) {
+                    $this->abortError('REVISION_REASON_REQUIRED', 'Revisi nilai terpublikasi wajib menyertakan alasan minimal 10 karakter.', 422, ["grades.{$index}.revision_reason" => ['Alasan revisi minimal 10 karakter.']]);
+                }
+
+                $componentScores = $entry['component_scores'] ?? [];
+                $seenComponentIds = [];
+                foreach ($componentScores as $scoreIndex => $scoreEntry) {
+                    $componentId = (int) $scoreEntry['assessment_component_id'];
+                    if (! $components->has($componentId)) {
+                        $this->abortError('VALIDATION_ERROR', 'Komponen nilai tidak sesuai dengan kelas ini.', 422, ["grades.{$index}.component_scores.{$scoreIndex}.assessment_component_id" => ['Komponen bukan bagian dari kelas ini.']]);
+                    }
+                    if (isset($seenComponentIds[$componentId])) {
+                        $this->abortError('VALIDATION_ERROR', 'Komponen nilai dikirim lebih dari satu kali.', 422);
+                    }
+                    $seenComponentIds[$componentId] = true;
+                    $value = $scoreEntry['score'];
+                    if ($value === null || $value === '') {
+                        if ($published) {
+                            $this->abortError('PUBLISHED_ASSESSMENT_REQUIRED', 'Nilai komponen terpublikasi tidak dapat dikosongkan.', 409);
+                        }
+                        AssessmentScore::query()
+                            ->where('assessment_component_id', $componentId)
+                            ->where('study_plan_item_id', $item->id)
+                            ->delete();
+                        continue;
+                    }
+
+                    AssessmentScore::query()->updateOrCreate(
+                        ['assessment_component_id' => $componentId, 'study_plan_item_id' => $item->id],
+                        ['score' => round((float) $value, 2), 'updated_by' => $user->id]
                     );
                 }
 
-                [$score, $gradeLetter, $gradePoint] = $this->resolveGradeValues($entry, $index);
-
-                $existing = Grade::query()
+                $scores = AssessmentScore::query()
                     ->where('study_plan_item_id', $item->id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($existing !== null && $existing->is_published) {
-                    $reason = isset($entry['revision_reason']) ? trim((string) $entry['revision_reason']) : '';
-                    if (mb_strlen($reason) < 10) {
-                        $this->abortError(
-                            'REVISION_REASON_REQUIRED',
-                            'Revisi nilai yang sudah terpublikasi wajib menyertakan alasan minimal 10 karakter.',
-                            422,
-                            [
-                                'revision_reason' => ['Alasan revisi minimal 10 karakter.'],
-                                "grades.{$index}.revision_reason" => ['Alasan revisi minimal 10 karakter.'],
-                            ]
-                        );
+                    ->whereIn('assessment_component_id', $components->keys())
+                    ->get()
+                    ->keyBy('assessment_component_id');
+                if ($scores->count() !== $components->count()) {
+                    if ($published) {
+                        $this->abortError('INCOMPLETE_ASSESSMENT', 'Nilai terpublikasi harus memiliki nilai untuk semua komponen.', 409);
                     }
+                    continue;
+                }
 
-                    $oldValues = [
-                        'score' => $existing->score !== null ? round((float) $existing->score, 2) : null,
+                $total = round($components->sum(fn (AssessmentComponent $component) => (float) $scores[$component->id]->score * (float) $component->weight / 100), 2);
+                [$recommendedLetter] = $this->convertScoreToGrade($total, $scale);
+                $providedLetter = isset($entry['grade_letter']) && $entry['grade_letter'] !== ''
+                    ? strtoupper(trim((string) $entry['grade_letter']))
+                    : null;
+                $wasOverridden = $existing !== null
+                    && $existing->grade_letter !== ($existing->recommended_grade_letter ?? $existing->grade_letter);
+                $gradeLetter = $providedLetter ?? ($wasOverridden ? $existing->grade_letter : $recommendedLetter);
+                if (! isset(self::GRADE_POINTS[$gradeLetter])) {
+                    $this->abortError('VALIDATION_ERROR', 'Nilai huruf tidak valid.', 422, ["grades.{$index}.grade_letter" => ['Pilih nilai huruf yang tersedia.']]);
+                }
+
+                $overrideReason = trim((string) ($entry['override_reason'] ?? ($wasOverridden ? $existing->override_reason : '')));
+                if ($gradeLetter !== $recommendedLetter && mb_strlen($overrideReason) < 10) {
+                    $this->abortError('GRADE_OVERRIDE_REASON_REQUIRED', 'Perubahan nilai huruf dari rekomendasi sistem wajib disertai alasan minimal 10 karakter.', 422, ["grades.{$index}.override_reason" => ['Alasan perubahan minimal 10 karakter.']]);
+                }
+                if ($gradeLetter === $recommendedLetter) {
+                    $overrideReason = '';
+                }
+
+                $values = [
+                    'score' => $total,
+                    'grade_letter' => $gradeLetter,
+                    'recommended_grade_letter' => $recommendedLetter,
+                    'override_reason' => $overrideReason !== '' ? $overrideReason : null,
+                    'grade_point' => self::GRADE_POINTS[$gradeLetter],
+                    'is_published' => $published,
+                    'published_at' => $published ? ($existing->published_at ?? now('UTC')) : null,
+                    'updated_by' => $user->id,
+                ];
+
+                if ($published) {
+                    $old = [
+                        'score' => $existing->score,
                         'grade_letter' => $existing->grade_letter,
-                        'grade_point' => round((float) $existing->grade_point, 2),
+                        'recommended_grade_letter' => $existing->recommended_grade_letter,
+                        'grade_point' => $existing->grade_point,
                     ];
-
-                    $existing->update([
-                        'score' => $score,
-                        'grade_letter' => $gradeLetter,
-                        'grade_point' => $gradePoint,
-                        'is_published' => true,
-                        'published_at' => $existing->published_at ?? now('UTC'),
-                        'updated_by' => $user->id,
-                    ]);
-
+                    $existing->update($values);
                     AuditLog::query()->create([
                         'user_id' => $user->id,
                         'action' => 'published_grade_revised',
                         'entity' => 'grades',
                         'entity_id' => $existing->id,
                         'details' => [
-                            'course_class_id' => $classId,
+                            'course_class_id' => $courseClass->id,
                             'student_id' => $studentId,
-                            'old' => $oldValues,
-                            'new' => [
-                                'score' => $score,
-                                'grade_letter' => $gradeLetter,
-                                'grade_point' => $gradePoint,
-                            ],
-                            'revision_reason' => $reason,
+                            'old' => $old,
+                            'new' => $values,
+                            'revision_reason' => $revisionReason,
                         ],
                         'created_at' => now('UTC'),
                     ]);
                 } else {
-                    Grade::query()->updateOrCreate(
-                        ['study_plan_item_id' => $item->id],
-                        [
-                            'score' => $score,
-                            'grade_letter' => $gradeLetter,
-                            'grade_point' => $gradePoint,
-                            'is_published' => false,
-                            'published_at' => null,
-                            'updated_by' => $user->id,
-                        ]
-                    );
+                    $draftGrade = Grade::query()->updateOrCreate(['study_plan_item_id' => $item->id], $values);
+                    if ($gradeLetter !== $recommendedLetter) {
+                        AuditLog::query()->create([
+                            'user_id' => $user->id,
+                            'action' => 'draft_grade_overridden',
+                            'entity' => 'grades',
+                            'entity_id' => $draftGrade->id,
+                            'details' => [
+                                'course_class_id' => $courseClass->id,
+                                'student_id' => $studentId,
+                                'weighted_score' => $total,
+                                'recommended_grade_letter' => $recommendedLetter,
+                                'selected_grade_letter' => $gradeLetter,
+                                'override_reason' => $overrideReason,
+                            ],
+                            'created_at' => now('UTC'),
+                        ]);
+                    }
                 }
             }
         });
@@ -206,8 +415,13 @@ class GradeTranscriptService
         DB::transaction(function () use ($user, $classId) {
             CourseClass::query()->where('id', $classId)->lockForUpdate()->firstOrFail();
 
+            $components = AssessmentComponent::query()->where('course_class_id', $classId)->get();
+            if ($components->isEmpty()) {
+                $this->abortError('GRADING_SETUP_REQUIRED', 'Simpan komponen dan skala nilai sebelum memublikasikan nilai.', 409);
+            }
+
             $items = StudyPlanItem::query()
-                ->with(['studyPlan.student.user', 'grade'])
+                ->with(['studyPlan.student.user', 'grade', 'assessmentScores'])
                 ->where('course_class_id', $classId)
                 ->whereHas('studyPlan', fn ($query) => $query->where('status', 'confirmed'))
                 ->get()
@@ -223,11 +437,21 @@ class GradeTranscriptService
             }
 
             $ungradedStudents = $items
-                ->filter(fn (StudyPlanItem $item) => $item->grade === null)
+                ->filter(function (StudyPlanItem $item) use ($components) {
+                    $scoredIds = $item->assessmentScores
+                        ->pluck('assessment_component_id')
+                        ->map(fn ($id) => (int) $id)
+                        ->all();
+                    return $item->grade === null
+                        || $components->contains(fn (AssessmentComponent $component) => ! in_array((int) $component->id, $scoredIds, true));
+                })
                 ->map(fn (StudyPlanItem $item) => [
                     'student_id' => $item->studyPlan->student->id,
                     'student_number' => $item->studyPlan->student->student_number,
                     'name' => $item->studyPlan->student->user->name,
+                    'missing_components' => $components
+                        ->reject(fn (AssessmentComponent $component) => $item->assessmentScores->contains('assessment_component_id', $component->id))
+                        ->pluck('name')->values()->all(),
                 ])
                 ->values()
                 ->all();
@@ -296,7 +520,7 @@ class GradeTranscriptService
         $student->loadMissing('user');
 
         $studyPlan = StudyPlan::query()
-            ->with(['items.courseClass.course', 'items.grade'])
+            ->with(['items.courseClass.course', 'items.grade', 'items.assessmentScores.component'])
             ->where('student_id', $student->id)
             ->where('semester_id', $semester->id)
             ->where('status', 'confirmed')
@@ -335,6 +559,18 @@ class GradeTranscriptService
                         'is_published' => true,
                         'score' => $grade->score !== null ? round((float) $grade->score, 2) : null,
                         'grade_letter' => $grade->grade_letter,
+                        'recommended_grade_letter' => $grade->recommended_grade_letter ?? $grade->grade_letter,
+                        'override_reason' => $grade->override_reason,
+                        'assessment_breakdown' => $item->assessmentScores
+                            ->sortBy(fn (AssessmentScore $score) => $score->component?->position ?? 0)
+                            ->map(fn (AssessmentScore $score) => [
+                                'name' => $score->component?->name,
+                                'weight' => $score->component ? round((float) $score->component->weight, 2) : null,
+                                'score' => round((float) $score->score, 2),
+                                'weighted_score' => $score->component
+                                    ? round((float) $score->score * (float) $score->component->weight / 100, 2)
+                                    : null,
+                            ])->values()->all(),
                         'grade_point' => $gradePoint,
                         'quality_points' => $qualityPoints,
                         'published_at' => $this->toIsoUtc($grade->published_at),
@@ -350,6 +586,9 @@ class GradeTranscriptService
                         'is_published' => false,
                         'score' => null,
                         'grade_letter' => null,
+                        'recommended_grade_letter' => null,
+                        'override_reason' => null,
+                        'assessment_breakdown' => [],
                         'grade_point' => null,
                         'quality_points' => null,
                         'published_at' => null,
@@ -384,52 +623,47 @@ class GradeTranscriptService
         ];
     }
 
-    /**
-     * Resolve score (authoritative per BR-13) or grade_letter into [score, grade_letter, grade_point].
-     *
-     * @return array{0: float|null, 1: string, 2: float}
-     */
-    private function resolveGradeValues(array $entry, int $index): array
+    private function validateGradingSetup(array $setup): void
     {
-        $hasScore = array_key_exists('score', $entry) && $entry['score'] !== null && $entry['score'] !== '';
-        $hasLetter = array_key_exists('grade_letter', $entry) && $entry['grade_letter'] !== null && $entry['grade_letter'] !== '';
+        $components = array_values($setup['assessment_components'] ?? []);
+        $names = array_map(fn (array $component) => mb_strtolower(trim($component['name'])), $components);
+        $weightTotal = round(array_sum(array_map(fn (array $component) => (float) $component['weight'], $components)), 2);
 
-        if ($hasScore) {
-            if (!is_numeric($entry['score']) || (float) $entry['score'] < 0 || (float) $entry['score'] > 100) {
-                $this->abortError(
-                    'VALIDATION_ERROR',
-                    'Nilai angka harus berada pada rentang 0 hingga 100.',
-                    422,
-                    ["grades.{$index}.score" => ['Nilai angka harus antara 0 dan 100.']]
-                );
-            }
-
-            $score = round((float) $entry['score'], 2);
-            [$letter, $point] = $this->convertScoreToGrade($score);
-
-            return [$score, $letter, $point];
+        if (count(array_unique($names)) !== count($names)) {
+            $this->abortError('VALIDATION_ERROR', 'Nama komponen penilaian tidak boleh duplikat.', 422, [
+                'assessment_components' => ['Gunakan nama unik untuk setiap komponen.'],
+            ]);
         }
 
-        if ($hasLetter) {
-            $letter = strtoupper(trim((string) $entry['grade_letter']));
-            if (!array_key_exists($letter, self::GRADE_POINTS)) {
-                $this->abortError(
-                    'VALIDATION_ERROR',
-                    'Nilai huruf tidak valid.',
-                    422,
-                    ["grades.{$index}.grade_letter" => ['Nilai huruf harus salah satu dari A, AB, B, BC, C, D, E.']]
-                );
-            }
-
-            return [null, $letter, self::GRADE_POINTS[$letter]];
+        if ($weightTotal !== 100.0) {
+            $this->abortError('INVALID_ASSESSMENT_WEIGHTS', "Total bobot komponen harus 100% (saat ini {$weightTotal}%).", 422, [
+                'assessment_components' => ['Jumlah seluruh bobot harus tepat 100%.'],
+            ]);
         }
 
-        $this->abortError(
-            'VALIDATION_ERROR',
-            'Setiap entri nilai wajib mengisi nilai angka (score) atau huruf (grade_letter).',
-            422,
-            ["grades.{$index}" => ['Nilai angka atau nilai huruf wajib diisi.']]
-        );
+        $scale = collect($setup['grading_scale'] ?? [])->keyBy(fn (array $range) => strtoupper($range['grade_letter']));
+        if ($scale->count() !== count(self::GRADE_POINTS) || $scale->keys()->sort()->values()->all() !== collect(array_keys(self::GRADE_POINTS))->sort()->values()->all()) {
+            $this->abortError('INVALID_GRADING_SCALE', 'Skala harus mengatur setiap nilai huruf dari A sampai E tepat satu kali.', 422, [
+                'grading_scale' => ['Lengkapi rentang A, AB, B, BC, C, D, dan E.'],
+            ]);
+        }
+
+        $letters = array_keys(self::GRADE_POINTS);
+        for ($index = 0; $index < count($letters) - 1; $index++) {
+            $current = (float) $scale[$letters[$index]]['min_score'];
+            $next = (float) $scale[$letters[$index + 1]]['min_score'];
+            if ($current <= $next) {
+                $this->abortError('INVALID_GRADING_SCALE', 'Ambang nilai harus menurun dari A hingga E.', 422, [
+                    'grading_scale' => ['Setiap nilai huruf harus memiliki ambang lebih rendah dari nilai di atasnya.'],
+                ]);
+            }
+        }
+
+        if ((float) $scale['E']['min_score'] !== 0.0) {
+            $this->abortError('INVALID_GRADING_SCALE', 'Ambang nilai E harus dimulai dari 0.', 422, [
+                'grading_scale' => ['Nilai minimum untuk E harus 0.'],
+            ]);
+        }
     }
 
     private function findClassAndAuthorizeLecturer(User $user, int $classId): CourseClass

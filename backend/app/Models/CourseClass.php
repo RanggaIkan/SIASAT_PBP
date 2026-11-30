@@ -56,4 +56,14 @@ class CourseClass extends Model
     {
         return $this->hasMany(ClassSession::class);
     }
+
+    public function assessmentComponents(): HasMany
+    {
+        return $this->hasMany(AssessmentComponent::class)->orderBy('position');
+    }
+
+    public function gradeScaleRanges(): HasMany
+    {
+        return $this->hasMany(GradeScaleRange::class);
+    }
 }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Eye, Pencil, Plus } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
+import { preventInvalidNumericKey, preventInvalidNumericPaste } from '../../lib/numericInput'
 import {
   DAY_OPTIONS,
   formatDayName,
@@ -576,6 +577,8 @@ export function ClassesPage() {
                 min={editingRow ? Number(editingRow.enrolled_count || 1) : 1}
                 max={500}
                 value={form.quota}
+                onKeyDown={preventInvalidNumericKey}
+                onPaste={preventInvalidNumericPaste}
                 onChange={(e) => setForm({ ...form, quota: e.target.value })}
                 className={getControlClass(Boolean(fieldErrors.quota), 'font-mono')}
               />

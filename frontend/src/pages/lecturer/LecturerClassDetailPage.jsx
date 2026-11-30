@@ -3,7 +3,6 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CalendarDays,
-  CheckCircle2,
   ClipboardList,
   Clock,
   Edit3,
@@ -12,8 +11,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Save,
-  Send,
   Trash2,
   Users,
   XCircle,
@@ -26,7 +23,7 @@ import {
   formatWibTime,
 } from '../../lib/datetime';
 import { parseApiError } from '../../lib/apiError';
-import { scoreToGrade } from '../../lib/grade';
+import ClassGradebook from './ClassGradebook';
 import {
   AlertBanner,
   Card,
@@ -128,32 +125,10 @@ export function LecturerClassDetailPage() {
   const [updatingStudentId, setUpdatingStudentId] = useState(null);
   const [recapSuccess, setRecapSuccess] = useState('');
 
-  // Grades tab state
-  const [gradeRows, setGradeRows] = useState([]);
-  const [allPublished, setAllPublished] = useState(false);
-  const [loadingGrades, setLoadingGrades] = useState(true);
-  const [gradesError, setGradesError] = useState(null);
-  const [gradeActionError, setGradeActionError] = useState(null);
-  const [gradeSuccess, setGradeSuccess] = useState('');
-  const [draftScores, setDraftScores] = useState({});
-  const [savingDrafts, setSavingDrafts] = useState(false);
-  const [publishModalOpen, setPublishModalOpen] = useState(false);
-  const [publishingGrades, setPublishingGrades] = useState(false);
-  const [ungradedIds, setUngradedIds] = useState(new Set());
-
   const headerReqRef = useRef(0);
   const participantsReqRef = useRef(0);
   const sessionsReqRef = useRef(0);
-  const gradesReqRef = useRef(0);
   const recapReqRef = useRef(0);
-  const gradeRowsRef = useRef([]);
-
-  // Revision modal
-  const [revisionTarget, setRevisionTarget] = useState(null);
-  const [revisionScore, setRevisionScore] = useState('');
-  const [revisionReason, setRevisionReason] = useState('');
-  const [savingRevision, setSavingRevision] = useState(false);
-  const [revisionModalError, setRevisionModalError] = useState(null);
 
   const mergeClassInfo = useCallback((incoming) => {
     if (!incoming) return;
@@ -225,80 +200,17 @@ export function LecturerClassDetailPage() {
     }
   }, [classId, mergeClassInfo]);
 
-  const fetchGrades = useCallback(async ({
-    silent = false,
-    preserveDirty = false,
-    resetIds = null,
-  } = {}) => {
-    const reqId = ++gradesReqRef.current;
-    if (!silent) {
-      setLoadingGrades(true);
-    }
-    setGradesError(null);
-    try {
-      const res = await api.get(`/lecturer/classes/${classId}/grades`);
-      if (reqId !== gradesReqRef.current) return;
-      const payload = extractPayload(res);
-      if (payload?.course_class) mergeClassInfo(payload.course_class);
-      const list = extractList(payload, 'participants');
-
-      const prevServerScores = new Map();
-      gradeRowsRef.current.forEach((row) => {
-        const sc = row.grade?.score;
-        prevServerScores.set(
-          row.student_id,
-          sc !== null && sc !== undefined ? String(sc) : ''
-        );
-      });
-
-      gradeRowsRef.current = list;
-      setGradeRows(list);
-      setAllPublished(Boolean(payload?.all_published));
-      setDraftScores((prevDrafts) => {
-        const nextDrafts = {};
-        list.forEach((row) => {
-          const sc = row.grade?.score;
-          const serverVal = sc !== null && sc !== undefined ? String(sc) : '';
-          if (
-            preserveDirty &&
-            !row.grade?.is_published &&
-            !(resetIds && resetIds.has(row.student_id))
-          ) {
-            const prevDraft = prevDrafts[row.student_id];
-            const prevServer = prevServerScores.get(row.student_id) ?? '';
-            if (prevDraft !== undefined && prevDraft !== prevServer) {
-              nextDrafts[row.student_id] = prevDraft;
-              return;
-            }
-          }
-          nextDrafts[row.student_id] = serverVal;
-        });
-        return nextDrafts;
-      });
-      setUngradedIds(new Set());
-    } catch (err) {
-      if (reqId !== gradesReqRef.current) return;
-      setGradesError(err);
-    } finally {
-      if (reqId === gradesReqRef.current && !silent) {
-        setLoadingGrades(false);
-      }
-    }
-  }, [classId, mergeClassInfo]);
-
   useEffect(() => {
     fetchClassHeader();
     if (activeView === 'participants') fetchParticipants();
     if (activeView === 'attendance') fetchSessions();
-    if (activeView === 'grades') fetchGrades();
     return () => {
       headerReqRef.current += 1;
       participantsReqRef.current += 1;
       sessionsReqRef.current += 1;
-      gradesReqRef.current += 1;
       recapReqRef.current += 1;
     };
-  }, [activeView, fetchClassHeader, fetchParticipants, fetchSessions, fetchGrades]);
+  }, [activeView, fetchClassHeader, fetchParticipants, fetchSessions]);
 
   // Tab 2 handlers
   const openCreateSessionModal = () => {
@@ -457,157 +369,6 @@ export function LecturerClassDetailPage() {
     }
   };
 
-  // Tab 3 handlers
-  const draftValidation = useMemo(() => {
-    const invalidIds = new Set();
-    const changedEntries = [];
-
-    gradeRows.forEach((row) => {
-      if (row.grade?.is_published) return;
-      const rawVal = draftScores[row.student_id] ?? '';
-      const trimmed = String(rawVal).trim();
-      const origStr =
-        row.grade?.score !== null && row.grade?.score !== undefined
-          ? String(row.grade.score)
-          : '';
-
-      if (trimmed === '') {
-        return;
-      }
-
-      const converted = scoreToGrade(trimmed);
-      if (!converted) {
-        invalidIds.add(row.student_id);
-        return;
-      }
-
-      const numVal = Number(trimmed);
-      const origNum = origStr !== '' ? Number(origStr) : null;
-      if (origNum === null || numVal !== origNum) {
-        changedEntries.push({
-          student_id: row.student_id,
-          score: numVal,
-        });
-      }
-    });
-
-    return { invalidIds, changedEntries };
-  }, [gradeRows, draftScores]);
-
-  const handleDraftScoreChange = (studentId, value) => {
-    setDraftScores((prev) => ({ ...prev, [studentId]: value }));
-    setUngradedIds((prev) => {
-      if (!prev.has(studentId)) return prev;
-      const next = new Set(prev);
-      next.delete(studentId);
-      return next;
-    });
-  };
-
-  const handleSaveDraftGrades = async () => {
-    if (
-      draftValidation.invalidIds.size > 0 ||
-      draftValidation.changedEntries.length === 0
-    ) {
-      return;
-    }
-    setSavingDrafts(true);
-    setGradeActionError(null);
-    setGradeSuccess('');
-    try {
-      const savedIds = new Set(
-        draftValidation.changedEntries.map((entry) => entry.student_id)
-      );
-      await api.put(`/lecturer/classes/${classId}/grades`, {
-        grades: draftValidation.changedEntries,
-      });
-      setGradeSuccess('Draft nilai berhasil disimpan.');
-      await fetchGrades({
-        silent: true,
-        preserveDirty: true,
-        resetIds: savedIds,
-      });
-    } catch (err) {
-      setGradeActionError(err);
-    } finally {
-      setSavingDrafts(false);
-    }
-  };
-
-  const handlePublishGrades = async () => {
-    setPublishingGrades(true);
-    setGradeActionError(null);
-    setGradeSuccess('');
-    try {
-      await api.post(`/lecturer/classes/${classId}/grades/publish`);
-      setPublishModalOpen(false);
-      setGradeSuccess('Nilai kelas berhasil dipublikasikan.');
-      await fetchGrades({ silent: true, preserveDirty: true });
-    } catch (err) {
-      setPublishModalOpen(false);
-      setGradeActionError(err);
-      const parsed = parseApiError(err);
-      if (Array.isArray(parsed?.ungradedStudents)) {
-        setUngradedIds(
-          new Set(parsed.ungradedStudents.map((s) => s.student_id))
-        );
-      }
-    } finally {
-      setPublishingGrades(false);
-    }
-  };
-
-  const openRevisionModal = (row) => {
-    setRevisionTarget(row);
-    setRevisionScore(
-      row.grade?.score !== null && row.grade?.score !== undefined
-        ? String(row.grade.score)
-        : ''
-    );
-    setRevisionReason('');
-    setRevisionModalError(null);
-  };
-
-  const revisionPreview = useMemo(
-    () => scoreToGrade(revisionScore),
-    [revisionScore]
-  );
-
-  const handleSaveRevision = async (e) => {
-    e.preventDefault();
-    if (!revisionTarget || !revisionPreview || revisionReason.trim().length < 10) {
-      return;
-    }
-    setSavingRevision(true);
-    setRevisionModalError(null);
-    setGradeSuccess('');
-    try {
-      await api.put(`/lecturer/classes/${classId}/grades`, {
-        grades: [
-          {
-            student_id: revisionTarget.student_id,
-            score: Number(revisionScore),
-            revision_reason: revisionReason.trim(),
-          },
-        ],
-      });
-      const revisedId = revisionTarget.student_id;
-      setRevisionTarget(null);
-      setGradeSuccess(
-        `Revisi nilai ${revisionTarget.name} berhasil disimpan dan dicatat di jejak audit.`
-      );
-      await fetchGrades({
-        silent: true,
-        preserveDirty: true,
-        resetIds: new Set([revisedId]),
-      });
-    } catch (err) {
-      setRevisionModalError(err);
-    } finally {
-      setSavingRevision(false);
-    }
-  };
-
   const sessionModalFieldErrors = useMemo(
     () => (sessionModalError ? parseApiError(sessionModalError).fieldErrors : {}),
     [sessionModalError]
@@ -616,12 +377,6 @@ export function LecturerClassDetailPage() {
   const reopenModalFieldErrors = useMemo(
     () => (reopenModalError ? parseApiError(reopenModalError).fieldErrors : {}),
     [reopenModalError]
-  );
-
-  const revisionModalFieldErrors = useMemo(
-    () =>
-      revisionModalError ? parseApiError(revisionModalError).fieldErrors : {},
-    [revisionModalError]
   );
 
   const courseCode = classInfo?.course?.course_code ?? classInfo?.course_code ?? '—';
@@ -956,205 +711,7 @@ export function LecturerClassDetailPage() {
         </div>
       )}
 
-      {activeView === 'grades' && (
-        <div className="space-y-4">
-          {gradesError && <AlertBanner error={gradesError} />}
-          {gradeActionError && (
-            <AlertBanner
-              error={gradeActionError}
-              onDismiss={() => setGradeActionError(null)}
-            />
-          )}
-          {gradeSuccess && (
-            <AlertBanner
-              variant="success"
-              message={gradeSuccess}
-              onDismiss={() => setGradeSuccess('')}
-            />
-          )}
-          {allPublished && gradeRows.length > 0 && (
-            <AlertBanner
-              variant="info"
-              message="Seluruh nilai telah dipublikasikan. Gunakan tombol Revisi pada baris mahasiswa untuk mengoreksi."
-            />
-          )}
-
-          {loadingGrades ? (
-            <Skeleton className="h-64 w-full" />
-          ) : (
-            <Card
-              title="Penilaian Akhir Kelas"
-              subtitle="Skala nilai BR-13 dihitung otomatis dari nilai angka (0–100)."
-              padding="p-0"
-            >
-              {gradeRows.length === 0 ? (
-                <div className="p-6">
-                  <EmptyState
-                    icon={Users}
-                    title="Belum ada peserta"
-                    description="Belum ada mahasiswa terkonfirmasi untuk dinilai pada kelas ini."
-                  />
-                </div>
-              ) : (
-                <>
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full text-left text-sm">
-                      <thead className="bg-slate-50 text-xs uppercase tracking-wide text-[#64748B]">
-                        <tr>
-                          <th className="px-5 py-3.5 font-semibold">NIM</th>
-                          <th className="px-5 py-3.5 font-semibold">Nama Mahasiswa</th>
-                          <th className="px-5 py-3.5 font-semibold">Nilai (0–100)</th>
-                          <th className="px-5 py-3.5 font-semibold">Pratinjau</th>
-                          <th className="px-5 py-3.5 font-semibold">Status</th>
-                          <th className="px-5 py-3.5 font-semibold text-right">Aksi</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {gradeRows.map((row) => {
-                          const published = Boolean(row.grade?.is_published);
-                          const currentVal = draftScores[row.student_id] ?? '';
-                          const isInvalid = draftValidation.invalidIds.has(
-                            row.student_id
-                          );
-                          const isUngraded = ungradedIds.has(row.student_id);
-                          const preview = published
-                            ? row.grade
-                              ? {
-                                  grade_letter: row.grade.grade_letter,
-                                  grade_point: Number(row.grade.grade_point),
-                                }
-                              : null
-                            : scoreToGrade(currentVal);
-
-                          return (
-                            <tr
-                              key={row.student_id}
-                              className={`transition-colors ${
-                                isUngraded
-                                  ? 'bg-[#FFF1F2]/60'
-                                  : 'hover:bg-slate-50/60'
-                              }`}
-                            >
-                              <td className="whitespace-nowrap px-5 py-3.5 font-mono text-[13px] font-medium text-[#1E293B]">
-                                {row.student_number}
-                              </td>
-                              <td className="px-5 py-3.5">
-                                <div className="font-medium text-[#1E293B]">
-                                  {row.name}
-                                </div>
-                                {isUngraded && (
-                                  <p className="mt-0.5 text-xs font-medium text-[#BE123C]">
-                                    Belum ada nilai
-                                  </p>
-                                )}
-                              </td>
-                              <td className="px-5 py-3.5">
-                                <div className="w-32">
-                                  <input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    max="100"
-                                    disabled={published}
-                                    value={currentVal}
-                                    onChange={(e) =>
-                                      handleDraftScoreChange(
-                                        row.student_id,
-                                        e.target.value
-                                      )
-                                    }
-                                    placeholder="0–100"
-                                    aria-label={`Nilai ${row.name}`}
-                                    className={`h-9 w-full rounded-xl border bg-white px-3 font-mono text-sm text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 disabled:bg-slate-100 disabled:text-[#64748B] ${
-                                      isInvalid
-                                        ? 'border-[#FECDD3] focus:border-[#F43F5E]'
-                                        : 'border-slate-200 focus:border-[#4F46E5]'
-                                    }`}
-                                  />
-                                  {isInvalid && (
-                                    <p className="mt-1 text-xs text-[#BE123C]">
-                                      Nilai harus 0–100
-                                    </p>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="whitespace-nowrap px-5 py-3.5">
-                                {preview ? (
-                                  <StatusBadge
-                                    tone="slate"
-                                    label={`${preview.grade_letter} • ${Number(
-                                      preview.grade_point
-                                    ).toFixed(2)}`}
-                                  />
-                                ) : (
-                                  <span className="font-mono text-sm text-[#64748B]">
-                                    —
-                                  </span>
-                                )}
-                              </td>
-                              <td className="whitespace-nowrap px-5 py-3.5">
-                                <StatusBadge type="published" value={published} />
-                              </td>
-                              <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                                {published ? (
-                                  <LoadingButton
-                                    variant="soft"
-                                    size="sm"
-                                    icon={Edit3}
-                                    onClick={() => openRevisionModal(row)}
-                                  >
-                                    Revisi
-                                  </LoadingButton>
-                                ) : (
-                                  <span className="text-xs text-[#64748B]">—</span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-xs text-[#64748B]">
-                      {draftValidation.changedEntries.length > 0
-                        ? `${draftValidation.changedEntries.length} perubahan nilai belum disimpan.`
-                        : 'Simpan draft sebelum mempublikasikan nilai ke KHS mahasiswa.'}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <LoadingButton
-                        variant="secondary"
-                        icon={Save}
-                        loading={savingDrafts}
-                        disabled={
-                          savingDrafts ||
-                          draftValidation.invalidIds.size > 0 ||
-                          draftValidation.changedEntries.length === 0
-                        }
-                        onClick={handleSaveDraftGrades}
-                      >
-                        Simpan Draft Nilai
-                      </LoadingButton>
-                      <LoadingButton
-                        variant="primary"
-                        icon={Send}
-                        disabled={allPublished || gradeRows.length === 0}
-                        onClick={() => {
-                          setGradeActionError(null);
-                          setPublishModalOpen(true);
-                        }}
-                      >
-                        Publikasikan Nilai Kelas
-                      </LoadingButton>
-                    </div>
-                  </div>
-                </>
-              )}
-            </Card>
-          )}
-        </div>
-      )}
+      {activeView === 'grades' && <ClassGradebook classId={classId} />}
 
       {/* MODAL: CREATE / EDIT SESSION */}
       <Modal
@@ -1500,169 +1057,6 @@ export function LecturerClassDetailPage() {
         </div>
       </Modal>
 
-      {/* MODAL: PUBLISH GRADES CONFIRM */}
-      <Modal
-        isOpen={publishModalOpen}
-        onClose={() => !publishingGrades && setPublishModalOpen(false)}
-        dismissible={!publishingGrades}
-        size="sm"
-        title="Publikasikan Nilai Kelas?"
-        footer={
-          <>
-            <LoadingButton
-              variant="secondary"
-              disabled={publishingGrades}
-              onClick={() => setPublishModalOpen(false)}
-            >
-              Batal
-            </LoadingButton>
-            <LoadingButton
-              variant="primary"
-              icon={CheckCircle2}
-              loading={publishingGrades}
-              onClick={handlePublishGrades}
-            >
-              Ya, Publikasikan
-            </LoadingButton>
-          </>
-        }
-      >
-        <p className="text-sm text-[#1E293B]">
-          Seluruh nilai kelas akan tampil di KHS mahasiswa. Pastikan seluruh draft
-          nilai telah disimpan sebelum publikasi.
-        </p>
-      </Modal>
-
-      {/* MODAL: REVISE PUBLISHED GRADE */}
-      <Modal
-        isOpen={Boolean(revisionTarget)}
-        onClose={() => !savingRevision && setRevisionTarget(null)}
-        dismissible={!savingRevision}
-        title="Revisi Nilai Terpublikasi"
-        footer={
-          <>
-            <LoadingButton
-              variant="secondary"
-              disabled={savingRevision}
-              onClick={() => setRevisionTarget(null)}
-            >
-              Batal
-            </LoadingButton>
-            <LoadingButton
-              type="submit"
-              form="revision-grade-form"
-              variant="primary"
-              loading={savingRevision}
-              disabled={
-                savingRevision ||
-                !revisionPreview ||
-                revisionReason.trim().length < 10
-              }
-            >
-              Simpan Revisi
-            </LoadingButton>
-          </>
-        }
-      >
-        <form
-          id="revision-grade-form"
-          onSubmit={handleSaveRevision}
-          className="space-y-4"
-        >
-          {revisionModalError && <AlertBanner error={revisionModalError} />}
-          <AlertBanner
-            variant="info"
-            message="Revisi dicatat pada jejak audit (nilai sebelum & sesudah)."
-          />
-
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
-            <p className="font-mono text-xs text-[#64748B]">
-              {revisionTarget?.student_number}
-            </p>
-            <p className="font-semibold text-[#1E293B]">
-              {revisionTarget?.name}
-            </p>
-            <p className="mt-1 text-xs text-[#64748B]">
-              Nilai saat ini:{' '}
-              <span className="font-mono font-semibold text-[#1E293B]">
-                {revisionTarget?.grade?.score ?? '—'} (
-                {revisionTarget?.grade?.grade_letter ?? '—'})
-              </span>
-            </p>
-          </div>
-
-          <div>
-            <label
-              htmlFor="revision-score-input"
-              className="mb-1.5 block text-sm font-medium text-[#1E293B]"
-            >
-              Nilai Baru (0–100)
-            </label>
-            <div className="flex items-center gap-3">
-              <input
-                id="revision-score-input"
-                type="number"
-                step="0.01"
-                min="0"
-                max="100"
-                required
-                value={revisionScore}
-                onChange={(e) => setRevisionScore(e.target.value)}
-                className={`h-10 w-40 rounded-xl border bg-white px-3 font-mono text-sm text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 ${
-                  revisionScore !== '' && !revisionPreview
-                    ? 'border-[#FECDD3]'
-                    : 'border-slate-200 focus:border-[#4F46E5]'
-                }`}
-              />
-              {revisionPreview ? (
-                <StatusBadge
-                  tone="slate"
-                  label={`${revisionPreview.grade_letter} • ${revisionPreview.grade_point.toFixed(
-                    2
-                  )}`}
-                />
-              ) : (
-                <span className="font-mono text-sm text-[#64748B]">—</span>
-              )}
-            </div>
-            {revisionScore !== '' && !revisionPreview && (
-              <p className="mt-1 text-xs text-[#BE123C]">Nilai harus 0–100</p>
-            )}
-          </div>
-
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <label
-                htmlFor="revision-reason-input"
-                className="text-sm font-medium text-[#1E293B]"
-              >
-                Alasan Revisi
-              </label>
-              <span className="font-mono text-xs text-[#64748B]">
-                {revisionReason.trim().length}/10 min
-              </span>
-            </div>
-            <textarea
-              id="revision-reason-input"
-              rows={3}
-              required
-              placeholder="Minimal 10 karakter, misal: Koreksi salah input nilai UAS setelah verifikasi lembar jawaban."
-              value={revisionReason}
-              onChange={(e) => setRevisionReason(e.target.value)}
-              className={`w-full rounded-xl border bg-white p-3 text-sm text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 ${
-                revisionModalFieldErrors.revision_reason
-                  ? 'border-[#FECDD3]'
-                  : 'border-slate-200 focus:border-[#4F46E5]'
-              }`}
-            />
-            {revisionModalFieldErrors.revision_reason?.[0] && (
-              <p className="mt-1 text-xs text-[#BE123C]">
-                {revisionModalFieldErrors.revision_reason[0]}
-              </p>
-            )}
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }
