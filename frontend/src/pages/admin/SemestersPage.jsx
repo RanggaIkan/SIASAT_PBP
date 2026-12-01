@@ -3,6 +3,7 @@ import { CalendarCheck, CalendarX, Pencil, Plus } from 'lucide-react'
 import api, { unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
 import {
+  formatDayName,
   formatWibDateTime,
   fromWibInputValue,
   getKrsPeriodStatus,
@@ -26,14 +27,30 @@ const EMPTY_FORM = {
   name: '',
   enrollment_start_at: '',
   enrollment_end_at: '',
+  enrollment_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+  enrollment_daily_start_time: '08:00',
+  enrollment_daily_end_time: '16:00',
+  open_class_ids: [],
   is_active: false,
 }
+
+const KRS_DAYS = [
+  { value: 'Monday', label: 'Senin' },
+  { value: 'Tuesday', label: 'Selasa' },
+  { value: 'Wednesday', label: 'Rabu' },
+  { value: 'Thursday', label: 'Kamis' },
+  { value: 'Friday', label: 'Jumat' },
+  { value: 'Saturday', label: 'Sabtu' },
+  { value: 'Sunday', label: 'Minggu' },
+]
 
 export function SemestersPage() {
   const { showToast } = useToast()
   const { refreshSemester } = useAuth()
 
   const [semesters, setSemesters] = useState([])
+  const [classOptions, setClassOptions] = useState([])
+  const [loadingClassOptions, setLoadingClassOptions] = useState(false)
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState(null)
 
@@ -69,27 +86,50 @@ export function SemestersPage() {
       name: '',
       enrollment_start_at: toWibInputValue(now.toISOString()),
       enrollment_end_at: toWibInputValue(nextWeek.toISOString()),
+      enrollment_days: [...EMPTY_FORM.enrollment_days],
+      enrollment_daily_start_time: EMPTY_FORM.enrollment_daily_start_time,
+      enrollment_daily_end_time: EMPTY_FORM.enrollment_daily_end_time,
+      open_class_ids: [],
       is_active: false,
     })
+    setClassOptions([])
     setFormError(null)
     setModalOpen(true)
   }
 
-  const openEdit = (row) => {
+  const openEdit = async (row) => {
     setEditingId(row.id)
     setForm({
       code: row.code || '',
       name: row.name || '',
       enrollment_start_at: toWibInputValue(row.enrollment_start_at),
       enrollment_end_at: toWibInputValue(row.enrollment_end_at),
+      enrollment_days: row.enrollment_days?.length ? row.enrollment_days : [...EMPTY_FORM.enrollment_days],
+      enrollment_daily_start_time: String(row.enrollment_daily_start_time || EMPTY_FORM.enrollment_daily_start_time).slice(0, 5),
+      enrollment_daily_end_time: String(row.enrollment_daily_end_time || EMPTY_FORM.enrollment_daily_end_time).slice(0, 5),
+      open_class_ids: (row.available_classes || []).map((item) => Number(item.id)),
       is_active: Boolean(row.is_active),
     })
     setFormError(null)
     setModalOpen(true)
+    setClassOptions([])
+    setLoadingClassOptions(true)
+    try {
+      const response = await api.get(`/admin/classes?semester_id=${row.id}`)
+      setClassOptions(unwrapList(response))
+    } catch (err) {
+      setFormError(err)
+    } finally {
+      setLoadingClassOptions(false)
+    }
   }
 
   const parsedFormError = formError ? parseApiError(formError) : null
   const fieldErrors = parsedFormError?.fieldErrors || {}
+  const invalidDailySchedule = form.enrollment_days.length === 0
+    || !form.enrollment_daily_start_time
+    || !form.enrollment_daily_end_time
+    || form.enrollment_daily_end_time <= form.enrollment_daily_start_time
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -101,9 +141,13 @@ export function SemestersPage() {
         name: form.name.trim(),
         enrollment_start_at: fromWibInputValue(form.enrollment_start_at),
         enrollment_end_at: fromWibInputValue(form.enrollment_end_at),
+        enrollment_days: form.enrollment_days,
+        enrollment_daily_start_time: form.enrollment_daily_start_time,
+        enrollment_daily_end_time: form.enrollment_daily_end_time,
         is_active: Boolean(form.is_active),
       }
       if (editingId) {
+        payload.open_class_ids = form.open_class_ids
         await api.put(`/admin/semesters/${editingId}`, payload)
         showToast('Data semester berhasil diperbarui.')
       } else {
@@ -161,6 +205,7 @@ export function SemestersPage() {
     {
       key: 'code',
       label: 'Kode',
+      className: 'min-w-[72px] whitespace-nowrap',
       render: (row) => (
         <span className="font-mono text-[13px] font-medium">{row.code}</span>
       ),
@@ -168,11 +213,13 @@ export function SemestersPage() {
     {
       key: 'name',
       label: 'Nama Semester',
+      className: 'min-w-[165px]',
       render: (row) => <span className="font-medium">{row.name}</span>,
     },
     {
       key: 'period',
       label: 'Periode KRS (WIB)',
+      className: 'min-w-[210px]',
       render: (row) => (
         <div className="text-xs text-[#64748B] space-y-0.5">
           <p>Mulai: {formatWibDateTime(row.enrollment_start_at)}</p>
@@ -181,41 +228,62 @@ export function SemestersPage() {
       ),
     },
     {
+      key: 'krs_schedule',
+      label: 'Jadwal & Kelas Dibuka',
+      className: 'min-w-[190px]',
+      render: (row) => (
+        <div className="space-y-0.5 text-xs text-[#64748B]">
+          <p>{(row.enrollment_days?.length ? row.enrollment_days : EMPTY_FORM.enrollment_days).map(formatDayName).join(', ')}</p>
+          <p className="font-mono">{String(row.enrollment_daily_start_time || '08:00').slice(0, 5)}–{String(row.enrollment_daily_end_time || '16:00').slice(0, 5)} WIB</p>
+          <p>{row.available_classes?.length || 0} kelas dibuka</p>
+        </div>
+      ),
+    },
+    {
       key: 'krs_status',
       label: 'Status KRS',
+      className: 'min-w-[125px] whitespace-nowrap',
       render: (row) => <StatusBadge preset={getKrsPeriodStatus(row)} />,
     },
     {
       key: 'is_active',
       label: 'Status Semester',
+      className: 'min-w-[145px] whitespace-nowrap',
       render: (row) => <StatusBadge type="active" value={Boolean(row.is_active)} />,
     },
     {
       key: 'actions',
       label: 'Aksi',
       align: 'right',
+      className: 'min-w-[230px] whitespace-nowrap',
       render: (row) => (
-        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+        <div className="inline-flex items-center justify-end gap-1.5">
           <LoadingButton
             variant="soft"
             size="sm"
             icon={CalendarCheck}
+            title="Buka periode KRS"
+            aria-label={`Buka periode KRS ${row.name}`}
             onClick={() => handleQuickKrs(row, 'open')}
           >
-            Buka KRS
+            Buka
           </LoadingButton>
           <LoadingButton
             variant="danger"
             size="sm"
             icon={CalendarX}
+            title="Tutup periode KRS"
+            aria-label={`Tutup periode KRS ${row.name}`}
             onClick={() => handleQuickKrs(row, 'close')}
           >
-            Tutup KRS
+            Tutup
           </LoadingButton>
           <LoadingButton
             variant="secondary"
             size="sm"
             icon={Pencil}
+            title="Ubah pengaturan semester dan KRS"
+            aria-label={`Ubah ${row.name}`}
             onClick={() => openEdit(row)}
           >
             Ubah
@@ -233,7 +301,7 @@ export function SemestersPage() {
             Manajemen Semester & Periode KRS
           </h2>
           <p className="text-sm text-[#64748B]">
-            Atur semester aktif dan jadwal buka-tutup pengisian KRS (waktu WIB).
+            Atur periode, jam layanan, dan kelas yang tersedia untuk KRS.
           </p>
         </div>
         <LoadingButton icon={Plus} onClick={openCreate}>
@@ -272,6 +340,7 @@ export function SemestersPage() {
               form="semester-form"
               loading={saving}
               loadingText="Menyimpan..."
+              disabled={saving || loadingClassOptions || invalidDailySchedule}
             >
               Simpan
             </LoadingButton>
@@ -342,6 +411,103 @@ export function SemestersPage() {
                 className={getControlClass(Boolean(fieldErrors.enrollment_end_at))}
               />
             </Field>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+            <div>
+              <h3 className="text-sm font-semibold text-[#1E293B]">Hari dan jam pengisian</h3>
+              <p className="text-xs text-[#64748B]">Mahasiswa dapat mengubah KRS pada jadwal ini selama periode semester berlangsung.</p>
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {KRS_DAYS.map((day) => (
+                <label key={day.value} className="inline-flex items-center gap-2 text-sm text-[#334155]">
+                  <input
+                    type="checkbox"
+                    checked={form.enrollment_days.includes(day.value)}
+                    onChange={(event) => setForm((prev) => ({
+                      ...prev,
+                      enrollment_days: event.target.checked
+                        ? [...prev.enrollment_days, day.value]
+                        : prev.enrollment_days.filter((item) => item !== day.value),
+                    }))}
+                    className="h-4 w-4 rounded border-slate-300 text-[#4F46E5] focus:ring-[#4F46E5]"
+                  />
+                  {day.label}
+                </label>
+              ))}
+            </div>
+            {form.enrollment_days.length === 0 && <p className="text-xs text-[#BE123C]">Pilih minimal satu hari.</p>}
+            {fieldErrors.enrollment_days?.[0] && <p className="text-xs text-[#BE123C]">{fieldErrors.enrollment_days[0]}</p>}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Jam buka" htmlFor="krs-daily-start" required error={fieldErrors.enrollment_daily_start_time?.[0]}>
+                <input
+                  id="krs-daily-start"
+                  type="time"
+                  required
+                  value={form.enrollment_daily_start_time}
+                  onChange={(event) => setForm((prev) => ({ ...prev, enrollment_daily_start_time: event.target.value }))}
+                  className={getControlClass(Boolean(fieldErrors.enrollment_daily_start_time))}
+                />
+              </Field>
+              <Field label="Jam tutup" htmlFor="krs-daily-end" required error={fieldErrors.enrollment_daily_end_time?.[0]}>
+                <input
+                  id="krs-daily-end"
+                  type="time"
+                  required
+                  value={form.enrollment_daily_end_time}
+                  onChange={(event) => setForm((prev) => ({ ...prev, enrollment_daily_end_time: event.target.value }))}
+                  className={getControlClass(Boolean(fieldErrors.enrollment_daily_end_time))}
+                />
+              </Field>
+            </div>
+            {form.enrollment_daily_end_time && form.enrollment_daily_start_time && form.enrollment_daily_end_time <= form.enrollment_daily_start_time && (
+              <p className="text-xs text-[#BE123C]">Jam tutup harus setelah jam buka.</p>
+            )}
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+            <div>
+              <h3 className="text-sm font-semibold text-[#1E293B]">Kelas yang dibuka</h3>
+              <p className="text-xs text-[#64748B]">Dosen, jadwal kuliah, dan kuota mengikuti data kelas paralel.</p>
+            </div>
+            {!editingId ? (
+              <p className="text-sm text-[#64748B]">Simpan semester, lalu pilih kelas yang akan dibuka.</p>
+            ) : loadingClassOptions ? (
+              <p className="text-sm text-[#64748B]">Memuat kelas semester...</p>
+            ) : classOptions.length === 0 ? (
+              <p className="text-sm text-[#64748B]">Belum ada kelas paralel untuk semester ini.</p>
+            ) : (
+              <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-100">
+                {classOptions.map((courseClass) => {
+                  const selected = form.open_class_ids.includes(Number(courseClass.id))
+                  return (
+                    <label key={courseClass.id} className="flex cursor-pointer items-start gap-3 p-3 hover:bg-slate-50">
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(event) => setForm((prev) => ({
+                          ...prev,
+                          open_class_ids: event.target.checked
+                            ? [...prev.open_class_ids, Number(courseClass.id)]
+                            : prev.open_class_ids.filter((id) => id !== Number(courseClass.id)),
+                        }))}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#4F46E5] focus:ring-[#4F46E5]"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-[#1E293B]">
+                          <span>{courseClass.course?.course_code} · {courseClass.course?.course_name}</span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">Kelas {courseClass.class_code}</span>
+                        </span>
+                        <span className="mt-1 block text-xs text-[#64748B]">
+                          {courseClass.lecturer?.user?.name || 'Dosen belum ditentukan'} · {formatDayName(courseClass.day_of_week)} {String(courseClass.start_time).slice(0, 5)}–{String(courseClass.end_time).slice(0, 5)} · Kuota {courseClass.enrolled_count}/{courseClass.quota}
+                        </span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            )}
+            {fieldErrors.open_class_ids?.[0] && <p className="text-xs text-[#BE123C]">{fieldErrors.open_class_ids[0]}</p>}
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">

@@ -8,19 +8,28 @@ const ROUTE_TITLES = [
   ['/admin/students', 'Manajemen Mahasiswa'],
   ['/admin/lecturers', 'Manajemen Dosen'],
   ['/admin/courses', 'Manajemen Mata Kuliah'],
-  ['/admin/semesters', 'Manajemen Semester'],
+  ['/admin/semesters', 'Semester & Pengaturan KRS'],
   ['/admin/classes', 'Manajemen Kelas Paralel'],
   ['/admin/transcripts', 'Monitoring KHS Mahasiswa'],
   ['/admin/audit-logs', 'Jejak Audit Sistem'],
-  ['/student/krs', 'Kartu Rencana Studi (KRS)'],
+  ['/student/krs', 'Ambil Mata Kuliah'],
+  ['/student/study-plan', 'Kartu Studi'],
   ['/student/schedule', 'Jadwal Kuliah'],
   ['/student/attendance', 'Presensi Perkuliahan'],
   ['/student/transcript', 'Kartu Hasil Studi (KHS)'],
+  ['/lecturer/attendance', 'Presensi'],
+  ['/lecturer/grades', 'Penilaian Kelas'],
   ['/lecturer/classes/', 'Detail Kelas Perkuliahan'],
   ['/lecturer/classes', 'Kelas Diampu'],
 ]
 
 function inferTitle(pathname) {
+  if (/^\/lecturer\/classes\/[^/]+\/attendance$/.test(pathname)) {
+    return 'Presensi Kelas'
+  }
+  if (/^\/lecturer\/classes\/[^/]+\/grades$/.test(pathname)) {
+    return 'Penilaian Kelas'
+  }
   const match = ROUTE_TITLES.find(([prefix]) => pathname.startsWith(prefix))
   return match ? match[1] : 'SIASAT'
 }

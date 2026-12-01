@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pencil, Plus, Search } from 'lucide-react'
 import api, { unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
+import { preventInvalidNumericKey, preventInvalidNumericPaste } from '../../lib/numericInput'
 import {
   AlertBanner,
   Card,
@@ -365,6 +366,8 @@ export function StudentsPage() {
                   min={2000}
                   max={2100}
                   value={form.cohort_year}
+                  onKeyDown={preventInvalidNumericKey}
+                  onPaste={preventInvalidNumericPaste}
                   onChange={(e) => setForm({ ...form, cohort_year: e.target.value })}
                   className={getControlClass(Boolean(fieldErrors.cohort_year), 'font-mono')}
                 />
@@ -379,9 +382,11 @@ export function StudentsPage() {
                 <input
                   id="st-credits"
                   type="number"
-                  min={1}
-                  max={30}
+                  min={12}
+                  max={24}
                   value={form.max_credits}
+                  onKeyDown={preventInvalidNumericKey}
+                  onPaste={preventInvalidNumericPaste}
                   onChange={(e) => setForm({ ...form, max_credits: e.target.value })}
                   className={getControlClass(Boolean(fieldErrors.max_credits), 'font-mono')}
                 />

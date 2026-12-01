@@ -12,7 +12,7 @@ export const GRADE_SCALE = [
  * Convert numeric score (0-100) to BR-13 grade letter and grade point.
  * Returns { grade_letter, grade_point } or null if empty/invalid.
  */
-export function scoreToGrade(score) {
+export function scoreToGrade(score, gradingScale = GRADE_SCALE) {
   if (score === null || score === undefined || score === '') {
     return null;
   }
@@ -22,11 +22,14 @@ export function scoreToGrade(score) {
     return null;
   }
 
-  for (const row of GRADE_SCALE) {
-    if (numeric >= row.min) {
+  const orderedScale = [...gradingScale].sort(
+    (a, b) => Number(b.min_score ?? b.min) - Number(a.min_score ?? a.min)
+  );
+  for (const row of orderedScale) {
+    if (numeric >= Number(row.min_score ?? row.min)) {
       return {
         grade_letter: row.grade_letter,
-        grade_point: row.grade_point,
+        grade_point: Number(row.grade_point),
       };
     }
   }

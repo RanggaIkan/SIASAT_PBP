@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Lecturer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Lecturer\UpsertClassGradesRequest;
+use App\Http\Requests\Lecturer\UpdateClassGradingSetupRequest;
 use App\Services\GradeTranscriptService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,21 @@ class GradeController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Nilai peserta kelas berhasil disimpan.',
+            'data' => $grades,
+        ]);
+    }
+
+    public function updateSetup(UpdateClassGradingSetupRequest $request, int $classId): JsonResponse
+    {
+        $grades = $this->gradeService->saveClassGradingSetup(
+            $request->user(),
+            $classId,
+            $request->validated()
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Komponen dan skala nilai kelas berhasil disimpan.',
             'data' => $grades,
         ]);
     }

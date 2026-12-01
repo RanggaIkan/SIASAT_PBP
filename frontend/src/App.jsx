@@ -15,6 +15,7 @@ import TranscriptMonitorPage from './pages/admin/TranscriptMonitorPage'
 import AuditLogsPage from './pages/admin/AuditLogsPage'
 
 import KrsPage from './pages/student/KrsPage'
+import StudyPlanPage from './pages/student/StudyPlanPage'
 import SchedulePage from './pages/student/SchedulePage'
 import AttendancePage from './pages/student/AttendancePage'
 import TranscriptPage from './pages/student/TranscriptPage'
@@ -113,6 +114,14 @@ export function App() {
               }
             />
             <Route
+              path="/student/study-plan"
+              element={
+                <RoleShell role="student">
+                  <StudyPlanPage />
+                </RoleShell>
+              }
+            />
+            <Route
               path="/student/schedule"
               element={
                 <RoleShell role="student">
@@ -143,6 +152,38 @@ export function App() {
               element={
                 <RoleShell role="lecturer">
                   <LecturerClassesPage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/attendance"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerClassesPage view="attendance" />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/grades"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerClassesPage view="grades" />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/classes/:classId/attendance"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerClassDetailPage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/classes/:classId/grades"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerClassDetailPage />
                 </RoleShell>
               }
             />

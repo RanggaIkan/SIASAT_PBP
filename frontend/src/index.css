@@ -13,3 +13,175 @@
     @apply font-heading font-semibold text-[#1E293B];
   }
 }
+
+@page {
+  size: A4 landscape;
+  margin: 14mm;
+}
+
+@media print {
+  html,
+  body {
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+  }
+
+  body > *:not(#krs-print-card) {
+    display: none !important;
+  }
+
+  #krs-print-card {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    padding: 0 !important;
+    color: #1e293b !important;
+    font-family: Arial, sans-serif !important;
+  }
+
+  #krs-print-card * {
+    visibility: visible !important;
+  }
+
+  .krs-print-header {
+    padding-bottom: 12px;
+    border-bottom: 1px solid #334155;
+  }
+
+  .krs-print-brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .krs-print-brand-row img {
+    display: block;
+    width: 162px;
+    height: 54px;
+    object-fit: contain;
+    clip-path: inset(1px);
+  }
+
+  .krs-print-brand-row time {
+    color: #1e293b !important;
+    font-size: 11px;
+  }
+
+  .krs-print-title {
+    margin-top: 6px;
+    text-align: center;
+  }
+
+  .krs-print-title h1 {
+    margin: 8px 0 4px;
+    font-size: 24px;
+  }
+
+  .krs-print-title p {
+    margin: 0;
+    color: #475569 !important;
+    font-size: 11px;
+  }
+
+  .krs-print-student {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr 1.4fr;
+    gap: 16px;
+    margin: 14px 0;
+  }
+
+  .krs-print-student div {
+    min-width: 0;
+  }
+
+  .krs-print-student dt {
+    color: #475569 !important;
+    font-size: 11px;
+  }
+
+  .krs-print-student dd {
+    margin: 3px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .krs-print-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    font-size: 11px;
+  }
+
+  .krs-print-course-col { width: 31%; }
+  .krs-print-class-col { width: 8%; }
+  .krs-print-credit-col { width: 8%; }
+  .krs-print-lecturer-col { width: 19%; }
+  .krs-print-schedule-col { width: 21%; }
+  .krs-print-room-col { width: 13%; }
+
+  .krs-print-table .krs-print-credit-column {
+    text-align: center;
+  }
+
+  .krs-print-table th,
+  .krs-print-table td {
+    padding: 8px;
+    border: 0;
+    border-right: 1px solid #cbd5e1;
+    border-bottom: 1px solid #cbd5e1;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .krs-print-table th:first-child,
+  .krs-print-table td:first-child {
+    border-left: 1px solid #cbd5e1;
+  }
+
+  .krs-print-table thead th {
+    border-top: 1px solid #cbd5e1;
+  }
+
+  .krs-print-table th {
+    background: #f1f5f9 !important;
+    font-weight: 700;
+  }
+
+  .krs-print-table thead {
+    display: table-header-group;
+  }
+
+  .krs-print-table tr {
+    break-inside: avoid;
+  }
+
+  .krs-print-table td:first-child span {
+    display: block;
+    margin-top: 3px;
+  }
+
+  .krs-print-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 12px;
+  }
+
+  .krs-print-total-credits {
+    font-weight: 700;
+  }
+
+  .krs-print-summary > span {
+    color: #475569 !important;
+    font-size: 11px;
+  }
+}

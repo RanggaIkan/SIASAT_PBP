@@ -1,7 +1,5 @@
-import React from 'react'
-import { CalendarDays, Menu } from 'lucide-react'
-import { StatusBadge } from '../ui/StatusBadge'
-import { getKrsPeriodStatus } from '../../lib/datetime'
+import React, { useEffect, useState } from 'react'
+import { CalendarDays, Clock3, Menu } from 'lucide-react'
 
 const ROLE_LABELS = {
   admin: 'Admin Akademik',
@@ -17,10 +15,30 @@ function getInitials(name) {
 }
 
 export function Topbar({ title, user, activeSemester, semesterOverride, onOpenMenu }) {
+  const [now, setNow] = useState(() => new Date())
   const role = user?.role
   const semester = semesterOverride || activeSemester
-  const showKrsStatus = role === 'student' || role === 'admin'
-  const krsPreset = showKrsStatus ? getKrsPeriodStatus(semester) : null
+  const dateLabel = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'Asia/Jakarta',
+  }).format(now)
+  const shortDateLabel = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'short',
+    timeZone: 'Asia/Jakarta',
+  }).format(now)
+  const timeLabel = new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Asia/Jakarta',
+  }).format(now)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const identityCode =
     user?.student?.student_number || user?.lecturer?.lecturer_number || null
@@ -41,6 +59,19 @@ export function Topbar({ title, user, activeSemester, semesterOverride, onOpenMe
             {title}
           </h1>
         )}
+        <div
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-50 px-2 py-1.5 text-[11px] font-medium text-[#64748B] sm:gap-2 sm:px-3 sm:text-xs"
+          aria-label={`${dateLabel}, pukul ${timeLabel} WIB`}
+        >
+          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" aria-hidden="true" />
+          <span className="hidden sm:inline">{dateLabel}</span>
+          <span className="sm:hidden">{shortDateLabel}</span>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <Clock3 className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" aria-hidden="true" />
+          <time dateTime={now.toISOString()} className="whitespace-nowrap font-mono text-[#1E293B]">
+            {timeLabel} WIB
+          </time>
+        </div>
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -48,12 +79,6 @@ export function Topbar({ title, user, activeSemester, semesterOverride, onOpenMe
           <div className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-[#64748B]">
             <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{semester.name}</span>
-          </div>
-        )}
-
-        {showKrsStatus && krsPreset && (
-          <div className="hidden sm:inline-flex">
-            <StatusBadge preset={krsPreset} />
           </div>
         )}
 
@@ -66,13 +91,23 @@ export function Topbar({ title, user, activeSemester, semesterOverride, onOpenMe
               {user?.name || user?.username}
             </p>
             <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
-                {ROLE_LABELS[role] || role}
-              </span>
-              {identityCode && (
-                <span className="font-mono text-[11px] text-[#64748B]">
-                  {identityCode}
-                </span>
+              {role === 'student' ? (
+                identityCode && (
+                  <span className="font-mono text-[11px] text-[#64748B]">
+                    {identityCode}
+                  </span>
+                )
+              ) : (
+                <>
+                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
+                    {ROLE_LABELS[role] || role}
+                  </span>
+                  {identityCode && (
+                    <span className="font-mono text-[11px] text-[#64748B]">
+                      {identityCode}
+                    </span>
+                  )}
+                </>
               )}
             </div>
           </div>

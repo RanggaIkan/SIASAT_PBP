@@ -1,20 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Clock, MapPin, RefreshCw, Search, User } from 'lucide-react'
+import {
+  CheckCircle2,
+  Clock,
+  FileText,
+  MapPin,
+  RefreshCw,
+  Search,
+  User,
+} from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
 import {
   formatDayName,
   formatTimeHm,
-  getKrsPeriodStatus,
+  getKrsAvailability,
 } from '../../lib/datetime'
 import { useAuth } from '../../context/AuthContext'
+import { useNavigate } from 'react-router-dom'
 import {
   AlertBanner,
   Card,
   EmptyState,
   LoadingButton,
   Modal,
-  ProgressBar,
   SkeletonList,
   StatusBadge,
   getControlClass,
@@ -33,9 +41,24 @@ function timesOverlap(a, b) {
   return aStart < bEnd && bStart < aEnd
 }
 
+function mergeCatalogAndPlanClasses(catalog, plan) {
+  const openIds = new Set(catalog.map((courseClass) => Number(courseClass.id)))
+  const retained = (plan?.items || [])
+    .map((item) => item.course_class)
+    .filter((courseClass) => courseClass && !openIds.has(Number(courseClass.id)))
+    .map((courseClass) => ({ ...courseClass, is_open_for_enrollment: false }))
+
+  return [
+    ...catalog.map((courseClass) => ({ ...courseClass, is_open_for_enrollment: true })),
+    ...retained,
+  ]
+}
+
 export function KrsPage() {
   const { showToast } = useToast()
   const { user, setActiveSemester } = useAuth()
+  const navigate = useNavigate()
+  const [clockNow, setClockNow] = useState(Date.now())
 
   const [semester, setSemester] = useState(null)
   const [classes, setClasses] = useState([])
@@ -51,6 +74,11 @@ export function KrsPage() {
   const [actionError, setActionError] = useState(null)
   const [confirmModalOpen, setConfirmModalOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -71,12 +99,11 @@ export function KrsPage() {
         const activeSem =
           spData?.semester || semList.find((s) => s.is_active) || semList[0] || null
         setSemester(activeSem)
-        setClasses(unwrapList(clsRes))
-
         if (spData?.max_credits) {
           setMaxCredits(Number(spData.max_credits))
         }
         const plan = spData?.study_plan || null
+        setClasses(mergeCatalogAndPlanClasses(unwrapList(clsRes), plan))
         setStudyPlan(plan)
         const initialIds = Array.isArray(plan?.items)
           ? plan.items.map((item) => item.course_class_id)
@@ -106,10 +133,16 @@ export function KrsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const krsPeriod = getKrsPeriodStatus(semester)
+  const krsAvailability = getKrsAvailability(semester, clockNow)
+  const krsPeriod = krsAvailability.status
   const isConfirmed = studyPlan?.status === 'confirmed'
   const isPeriodOpen = krsPeriod === 'KRS_OPEN'
   const canEdit = isPeriodOpen && !isConfirmed
+  const allowedDays = semester?.enrollment_days?.length
+    ? semester.enrollment_days
+    : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
+  const dailyStart = String(semester?.enrollment_daily_start_time || '08:00').slice(0, 5)
+  const dailyEnd = String(semester?.enrollment_daily_end_time || '16:00').slice(0, 5)
 
   const classMap = useMemo(() => {
     const map = new Map()
@@ -174,11 +207,11 @@ export function KrsPage() {
   const refreshCatalogOnly = useCallback(async () => {
     try {
       const clsRes = await api.get('/student/classes')
-      setClasses(unwrapList(clsRes))
+      setClasses(mergeCatalogAndPlanClasses(unwrapList(clsRes), studyPlan))
     } catch {
       // ignore secondary refresh error
     }
-  }, [])
+  }, [studyPlan])
 
   const handleSaveDraft = async () => {
     setActionError(null)
@@ -224,9 +257,9 @@ export function KrsPage() {
           api.get('/student/classes'),
           api.get('/student/study-plan'),
         ])
-        setClasses(unwrapList(clsRes))
         const spData = unwrapData(spRes)
         if (spData?.study_plan) {
+          setClasses(mergeCatalogAndPlanClasses(unwrapList(clsRes), spData.study_plan))
           setStudyPlan(spData.study_plan)
           if (Array.isArray(spData.study_plan.items)) {
             setSelectedIds(
@@ -257,23 +290,54 @@ export function KrsPage() {
     )
   }
 
+  if (isConfirmed) {
+    return (
+      <div className="space-y-5">
+        <div>
+          <h2 className="font-heading text-xl font-semibold text-[#1E293B]">Ambil Mata Kuliah</h2>
+          <p className="text-sm text-[#64748B]">{semester?.name}</p>
+        </div>
+        {pageError && <AlertBanner error={pageError} />}
+        <Card padding="p-0" className="overflow-hidden">
+          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-heading text-base font-semibold text-[#1E293B]">KRS sudah dikonfirmasi</h3>
+                  <StatusBadge type="studyPlan" value="confirmed" />
+                </div>
+                <p className="mt-1 text-sm text-[#64748B]">
+                  {selectedClasses.length} mata kuliah · {totalSelectedCredits} SKS
+                </p>
+              </div>
+            </div>
+            <LoadingButton
+              variant="primary"
+              icon={FileText}
+              onClick={() => navigate('/student/study-plan')}
+              className="shrink-0 sm:ml-auto"
+            >
+              Buka Kartu Studi
+            </LoadingButton>
+          </div>
+        </Card>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-5 pb-24">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
         <div>
           <h2 className="font-heading text-xl font-semibold text-[#1E293B]">
-            Kartu Rencana Studi
+            Ambil Mata Kuliah
           </h2>
           <p className="text-sm text-[#64748B]">
             {semester ? semester.name : 'Pilih kelas paralel untuk semester aktif.'}
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge
-            type="studyPlan"
-            value={studyPlan?.status || 'draft'}
-          />
-          <StatusBadge preset={krsPeriod} />
         </div>
       </div>
 
@@ -285,44 +349,43 @@ export function KrsPage() {
           message={
             krsPeriod === 'KRS_NOT_OPEN'
               ? 'Periode KRS belum dibuka. Anda belum dapat memilih atau menyimpan kelas.'
-              : 'Periode KRS telah ditutup. Pengisian dan perubahan KRS dinonaktifkan.'
+        : krsAvailability.reason === 'DAY_CLOSED' || krsAvailability.reason === 'TIME_CLOSED'
+          ? `KRS dibuka ${allowedDays.map(formatDayName).join(', ')}, pukul ${dailyStart}–${dailyEnd} WIB.`
+          : 'Periode KRS telah ditutup. Pengisian dan perubahan KRS dinonaktifkan.'
           }
         />
       )}
 
-      {isConfirmed && (
+      {isPeriodOpen && !isConfirmed && (
         <AlertBanner
-          variant="success"
-          message="KRS Anda telah dikonfirmasi (final). Daftar kelas di bawah ini bersifat tetap."
+          variant="info"
+          message={`KRS dibuka ${allowedDays.map(formatDayName).join(', ')}, pukul ${dailyStart}–${dailyEnd} WIB.`}
         />
       )}
 
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
+      <Card
+        padding="px-5 py-4"
+        className="w-fit max-w-full border-indigo-100 bg-indigo-50/70"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-[#64748B]">Total SKS Dipilih</p>
-            <p className="font-heading text-2xl font-bold text-[#1E293B] mt-0.5">
+            <p className="text-xs font-semibold tracking-wide text-[#64748B]">
+              Total SKS
+            </p>
+            <p className="mt-1 flex items-baseline gap-2 font-heading">
               <span
-                className={
+                className={`text-4xl leading-none font-bold ${
                   totalSelectedCredits > maxCredits ? 'text-[#BE123C]' : 'text-[#4338CA]'
-                }
+                }`}
               >
                 {totalSelectedCredits}
-              </span>{' '}
-              <span className="text-base font-medium text-[#64748B]">
+              </span>
+              <span className="text-lg font-medium text-[#64748B]">
                 / {maxCredits} SKS
               </span>
             </p>
           </div>
-          <span className="text-xs text-[#64748B]">
-            {selectedClasses.length} kelas dipilih
-          </span>
         </div>
-        <ProgressBar
-          value={totalSelectedCredits}
-          max={maxCredits}
-          danger={totalSelectedCredits > maxCredits}
-        />
         {totalSelectedCredits > maxCredits && (
           <p className="text-xs text-[#BE123C] mt-2">
             Total SKS melebihi batas maksimal ({maxCredits} SKS).
@@ -369,7 +432,7 @@ export function KrsPage() {
 
       {visibleCatalog.length === 0 ? (
         <Card>
-          <EmptyState description="Tidak ada kelas yang sesuai dengan pencarian." />
+          <EmptyState description={classes.length === 0 ? 'Admin belum membuka kelas untuk KRS semester ini.' : 'Tidak ada kelas yang sesuai dengan pencarian.'} />
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -378,7 +441,6 @@ export function KrsPage() {
             const enrolled = Number(cls.enrolled_count || 0)
             const quota = Number(cls.quota || 0)
             const isFull = quota > 0 && enrolled >= quota
-            const remaining = quota - enrolled
 
             const conflictingSelected = !isSelected
               ? selectedClasses.filter((sel) => timesOverlap(sel, cls))
@@ -389,16 +451,12 @@ export function KrsPage() {
               !isSelected &&
               selectedClasses.some((sel) => sel.course_id === cls.course_id)
 
-            const cannotSelect = !canEdit || (!isSelected && isFull)
+            const cannotSelect = !canEdit || (!isSelected && (isFull || !cls.is_open_for_enrollment))
 
             return (
               <div
                 key={cls.id}
-                className={`bg-white rounded-2xl border p-5 shadow-sm flex flex-col justify-between gap-4 transition ${
-                  isSelected
-                    ? 'border-[#4F46E5] ring-2 ring-[#4F46E5]/25'
-                    : 'border-slate-200'
-                }`}
+                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4 transition-[transform,border-color,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:border-[#4F46E5] hover:shadow-md hover:ring-2 hover:ring-[#4F46E5]/25 motion-reduce:transition-none"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -444,8 +502,8 @@ export function KrsPage() {
                   {!isConfirmed && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {isSelected && <StatusBadge preset="SELECTED" />}
+                      {!cls.is_open_for_enrollment && <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-[#64748B]">Tidak dibuka</span>}
                       {isFull && <StatusBadge preset="QUOTA_FULL" />}
-                      {!isFull && remaining === 1 && <StatusBadge preset="LAST_SEAT" />}
                       {hasScheduleConflict && (
                         <span
                           title={`Bentrok dengan: ${conflictingSelected
@@ -462,18 +520,8 @@ export function KrsPage() {
                   )}
                 </div>
 
-                <div className="space-y-3 pt-2 border-t border-slate-100">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#64748B]">Kuota kelas</span>
-                      <span className="font-mono font-medium text-[#1E293B]">
-                        {enrolled}/{quota}
-                      </span>
-                    </div>
-                    <ProgressBar value={enrolled} max={quota || 1} danger={isFull} size="sm" />
-                  </div>
-
-                  {!isConfirmed && (
+                {!isConfirmed && (
+                  <div className="border-t border-slate-100 pt-3">
                     <LoadingButton
                       fullWidth
                       size="sm"
@@ -481,10 +529,10 @@ export function KrsPage() {
                       disabled={cannotSelect}
                       onClick={() => toggleClass(cls)}
                     >
-                      {isSelected ? 'Batalkan' : 'Pilih'}
+                      {isSelected ? 'Batalkan' : cls.is_open_for_enrollment ? 'Pilih' : 'Tidak Dibuka'}
                     </LoadingButton>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             )
           })}

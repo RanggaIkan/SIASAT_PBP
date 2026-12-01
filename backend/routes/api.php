@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Lecturer\LecturerClassController;
 use App\Http\Controllers\Api\Student\CatalogController;
 use App\Http\Controllers\Api\Student\ScheduleController;
 use App\Http\Controllers\Api\Student\StudentSessionAttendanceController;
+use App\Http\Controllers\Api\Student\StudentProfilePhotoController;
 use App\Http\Controllers\Api\Student\StudentTranscriptController;
 use App\Http\Controllers\Api\Student\StudyPlanController;
 use App\Support\ApiResponse;
@@ -77,6 +78,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     Route::prefix('student')->middleware('role:student')->group(function () {
+        Route::post('/profile/photo', [StudentProfilePhotoController::class, 'store']);
         Route::get('/semesters', [CatalogController::class, 'semesters']);
         Route::get('/classes', [CatalogController::class, 'classes']);
 
@@ -86,6 +88,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
         Route::get('/schedule', [ScheduleController::class, 'index']);
 
+        Route::get('/classes/{classId}/classmates', [StudentSessionAttendanceController::class, 'classmates']);
         Route::get('/classes/{classId}/sessions', [StudentSessionAttendanceController::class, 'sessions']);
         Route::post('/sessions/{sessionId}/attendances', [StudentSessionAttendanceController::class, 'store']);
         Route::get('/transcript', [StudentTranscriptController::class, 'index']);
@@ -105,6 +108,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::put('/sessions/{sessionId}/attendances/{studentId}', [AttendanceController::class, 'updateStudent']);
 
         Route::get('/classes/{classId}/grades', [GradeController::class, 'index']);
+        Route::put('/classes/{classId}/grading-setup', [GradeController::class, 'updateSetup']);
         Route::put('/classes/{classId}/grades', [GradeController::class, 'update']);
         Route::post('/classes/{classId}/grades/publish', [GradeController::class, 'publish']);
     });

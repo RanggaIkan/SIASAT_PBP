@@ -14,6 +14,8 @@ class Grade extends Model
         'study_plan_item_id',
         'score',
         'grade_letter',
+        'recommended_grade_letter',
+        'override_reason',
         'grade_point',
         'is_published',
         'published_at',

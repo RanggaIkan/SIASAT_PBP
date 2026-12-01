@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\DB;
 
 class StudyPlanService
 {
+    public function __construct(
+        private readonly KrsAvailabilityService $krsAvailability
+    ) {}
+
     public function getStudyPlanForSemester(Student $student, ?int $semesterId = null): array
     {
         $semester = $semesterId
@@ -25,6 +29,7 @@ class StudyPlanService
                 'semester' => null,
                 'max_credits' => $student->max_credits,
                 'study_plan' => null,
+                'krs_availability' => $this->krsAvailability->status(null),
             ];
         }
 
@@ -40,6 +45,7 @@ class StudyPlanService
             'semester' => $semester,
             'max_credits' => $student->max_credits,
             'study_plan' => $studyPlan,
+            'krs_availability' => $this->krsAvailability->status($semester),
         ];
     }
 
@@ -62,7 +68,10 @@ class StudyPlanService
                 );
             }
 
-            $classes = $this->loadAndValidateClasses($normalizedIds, $activeSemester->id, false);
+            $previousDraftClassIds = $studyPlan && $studyPlan->status === 'draft'
+                ? $studyPlan->items()->pluck('course_class_id')->map(fn ($id) => (int) $id)->all()
+                : [];
+            $classes = $this->loadAndValidateClasses($normalizedIds, $activeSemester->id, false, $previousDraftClassIds);
             $this->validateBusinessRules($student, $classes);
 
             $totalCredits = $classes->sum(fn (CourseClass $c) => (int) $c->course->credits);
@@ -188,14 +197,18 @@ class StudyPlanService
             );
         }
 
-        $nowWib = CarbonImmutable::now('Asia/Jakarta');
-        $startWib = $activeSemester->enrollment_start_at->copy()->timezone('Asia/Jakarta');
-        $endWib = $activeSemester->enrollment_end_at->copy()->timezone('Asia/Jakarta');
-
-        if ($nowWib->lt($startWib) || $nowWib->gt($endWib)) {
+        $availability = $this->krsAvailability->status($activeSemester);
+        if (! $availability['is_open']) {
+            $message = match ($availability['reason']) {
+                'BEFORE_PERIOD' => 'Periode KRS belum dimulai.',
+                'AFTER_PERIOD' => 'Periode KRS telah berakhir.',
+                'DAY_CLOSED' => 'KRS tidak dibuka pada hari ini.',
+                'TIME_CLOSED' => 'Saat ini di luar jam pengisian KRS.',
+                default => 'Periode pengisian KRS sedang ditutup.',
+            };
             ApiResponse::throwError(
                 'KRS_PERIOD_CLOSED',
-                'Saat ini berada di luar rentang periode pengisian KRS aktif.',
+                $message,
                 409
             );
         }
@@ -203,7 +216,12 @@ class StudyPlanService
         return $activeSemester;
     }
 
-    private function loadAndValidateClasses(array $classIds, int $activeSemesterId, bool $lockForUpdate): Collection
+    private function loadAndValidateClasses(
+        array $classIds,
+        int $activeSemesterId,
+        bool $lockForUpdate,
+        array $previousDraftClassIds = []
+    ): Collection
     {
         if (empty($classIds)) {
             return collect();
@@ -226,6 +244,27 @@ class StudyPlanService
                 'Sebagian kelas yang dipilih tidak ditemukan atau tidak dibuka pada semester aktif.',
                 422,
                 ['course_class_ids' => ['Pastikan seluruh kelas yang dipilih berasal dari semester aktif.']]
+            );
+        }
+
+        $openClassIds = Semester::query()
+            ->findOrFail($activeSemesterId)
+            ->availableClasses()
+            ->pluck('course_classes.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $allowedPreviouslySelectedIds = array_map('intval', $previousDraftClassIds);
+        $closedClassIds = array_values(array_diff(
+            $classIds,
+            $openClassIds,
+            $allowedPreviouslySelectedIds
+        ));
+        if ($closedClassIds !== []) {
+            ApiResponse::throwError(
+                'CLASS_NOT_OPEN_FOR_KRS',
+                'Ada kelas yang tidak dibuka untuk pengisian KRS. Periksa kembali kelas yang dipilih.',
+                422,
+                ['course_class_ids' => ['Kelas yang belum dibuka admin tidak dapat ditambahkan ke KRS.']]
             );
         }
 

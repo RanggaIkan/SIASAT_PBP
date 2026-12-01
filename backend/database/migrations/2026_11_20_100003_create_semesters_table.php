@@ -14,8 +14,8 @@ return new class extends Migration
             $table->string('code', 20)->unique();
             $table->string('name', 100);
             $table->boolean('is_active')->default(false)->index();
-            $table->timestamp('enrollment_start_at');
-            $table->timestamp('enrollment_end_at');
+            $table->dateTime('enrollment_start_at');
+            $table->dateTime('enrollment_end_at');
             $table->timestamps();
         });
     }
