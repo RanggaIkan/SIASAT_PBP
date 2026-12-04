@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Search } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import api, { unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
 import {
   AlertBanner,
   Card,
   DataTable,
+  DeleteConfirmModal,
   Field,
   LoadingButton,
   Modal,
@@ -47,6 +48,9 @@ export function LecturersPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const fetchLecturers = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -138,6 +142,22 @@ export function LecturersPage() {
     }
   }
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await api.delete(`/admin/lecturers/${deleteTarget.id}`)
+      showToast('Data dosen berhasil dihapus.')
+      setDeleteTarget(null)
+      await fetchLecturers(true)
+    } catch (error) {
+      setDeleteError(error)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const columns = [
     {
       key: 'lecturer_number',
@@ -178,14 +198,17 @@ export function LecturersPage() {
       label: 'Aksi',
       align: 'right',
       render: (row) => (
-        <LoadingButton
-          variant="secondary"
-          size="sm"
-          icon={Pencil}
-          onClick={() => openEdit(row)}
-        >
-          Ubah
-        </LoadingButton>
+        <div className="inline-flex items-center gap-1.5">
+          <LoadingButton variant="secondary" size="sm" icon={Pencil} onClick={() => openEdit(row)}>Ubah</LoadingButton>
+          <LoadingButton
+            variant="danger"
+            size="sm"
+            icon={Trash2}
+            disabled={Number(row.course_classes_count || 0) > 0}
+            title={Number(row.course_classes_count || 0) > 0 ? 'Dosen yang menjadi pengampu kelas tidak dapat dihapus.' : 'Hapus dosen'}
+            onClick={() => { setDeleteTarget(row); setDeleteError(null) }}
+          >Hapus</LoadingButton>
+        </div>
       ),
     },
   ]
@@ -359,6 +382,15 @@ export function LecturersPage() {
           </div>
         </form>
       </Modal>
+      <DeleteConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Hapus dosen?"
+        description={`Akun dan data ${deleteTarget?.user?.name || deleteTarget?.name || 'dosen'} akan dihapus. Dosen yang tercatat sebagai pengampu kelas tidak dapat dihapus.`}
+        loading={deleting}
+        error={deleteError}
+        onClose={() => { if (!deleting) { setDeleteTarget(null); setDeleteError(null) } }}
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

@@ -54,22 +54,27 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/students', [StudentController::class, 'index']);
         Route::post('/students', [StudentController::class, 'store']);
         Route::put('/students/{studentId}', [StudentController::class, 'update']);
+        Route::delete('/students/{studentId}', [StudentController::class, 'destroy']);
 
         Route::get('/lecturers', [LecturerController::class, 'index']);
         Route::post('/lecturers', [LecturerController::class, 'store']);
         Route::put('/lecturers/{lecturerId}', [LecturerController::class, 'update']);
+        Route::delete('/lecturers/{lecturerId}', [LecturerController::class, 'destroy']);
 
         Route::get('/courses', [CourseController::class, 'index']);
         Route::post('/courses', [CourseController::class, 'store']);
         Route::put('/courses/{courseId}', [CourseController::class, 'update']);
+        Route::delete('/courses/{courseId}', [CourseController::class, 'destroy']);
 
         Route::get('/semesters', [SemesterController::class, 'index']);
         Route::post('/semesters', [SemesterController::class, 'store']);
         Route::put('/semesters/{semesterId}', [SemesterController::class, 'update']);
+        Route::delete('/semesters/{semesterId}', [SemesterController::class, 'destroy']);
 
         Route::get('/classes', [CourseClassController::class, 'index']);
         Route::post('/classes', [CourseClassController::class, 'store']);
         Route::put('/classes/{classId}', [CourseClassController::class, 'update']);
+        Route::delete('/classes/{classId}', [CourseClassController::class, 'destroy']);
 
         Route::get('/classes/{classId}/participants', [MonitoringController::class, 'participants']);
         Route::get('/classes/{classId}/sessions', [MonitoringController::class, 'sessions']);

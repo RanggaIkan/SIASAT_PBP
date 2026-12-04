@@ -151,6 +151,40 @@ class MasterAcademicService
         });
     }
 
+    public function deleteStudent(Student $student): void
+    {
+        DB::transaction(function () use ($student) {
+            $student = Student::with('user')->lockForUpdate()->findOrFail($student->id);
+            if (
+                $student->studyPlans()->exists()
+                || $student->attendances()->exists()
+                || $student->assignmentSubmissions()->exists()
+            ) {
+                $this->rejectMasterDelete('Mahasiswa sudah memiliki riwayat akademik. Nonaktifkan akunnya jika ingin membatasi akses.');
+            }
+
+            $user = $student->user;
+            $user->tokens()->delete();
+            $student->delete();
+            $user->delete();
+        });
+    }
+
+    public function deleteLecturer(Lecturer $lecturer): void
+    {
+        DB::transaction(function () use ($lecturer) {
+            $lecturer = Lecturer::with('user')->lockForUpdate()->findOrFail($lecturer->id);
+            if ($lecturer->courseClasses()->exists()) {
+                $this->rejectMasterDelete('Dosen masih tercatat sebagai pengampu kelas. Ubah penugasan atau nonaktifkan akun dosen.');
+            }
+
+            $user = $lecturer->user;
+            $user->tokens()->delete();
+            $lecturer->delete();
+            $user->delete();
+        });
+    }
+
     public function createCourse(array $data): Course
     {
         return Course::create([
@@ -171,6 +205,18 @@ class MasterAcademicService
         ]);
 
         return $course->fresh();
+    }
+
+    public function deleteCourse(Course $course): void
+    {
+        DB::transaction(function () use ($course) {
+            $course = Course::lockForUpdate()->findOrFail($course->id);
+            if ($course->courseClasses()->exists() || $course->studyPlanItems()->exists()) {
+                $this->rejectMasterDelete('Mata kuliah sudah dipakai pada kelas atau KRS dan tidak dapat dihapus.');
+            }
+
+            $course->delete();
+        });
     }
 
     public function createSemester(array $data, int $actorId): Semester
@@ -299,6 +345,21 @@ class MasterAcademicService
         });
     }
 
+    public function deleteSemester(Semester $semester): void
+    {
+        DB::transaction(function () use ($semester) {
+            $semester = Semester::lockForUpdate()->findOrFail($semester->id);
+            if ($semester->is_active) {
+                $this->rejectMasterDelete('Semester aktif tidak dapat dihapus. Tutup semester terlebih dahulu.');
+            }
+            if ($semester->courseClasses()->exists() || $semester->studyPlans()->exists()) {
+                $this->rejectMasterDelete('Semester sudah memiliki kelas atau KRS sehingga tidak dapat dihapus.');
+            }
+
+            $semester->delete();
+        });
+    }
+
     public function createCourseClass(array $data): CourseClass
     {
         return DB::transaction(function () use ($data) {
@@ -380,6 +441,34 @@ class MasterAcademicService
 
             return $locked->fresh(['semester', 'course', 'lecturer.user:id,username,name,is_active']);
         });
+    }
+
+    public function deleteCourseClass(CourseClass $courseClass): void
+    {
+        DB::transaction(function () use ($courseClass) {
+            $courseClass = CourseClass::with('semester')->lockForUpdate()->findOrFail($courseClass->id);
+            if ($courseClass->semester?->is_active) {
+                $this->rejectMasterDelete('Kelas pada semester aktif tidak dapat dihapus.');
+            }
+
+            if (
+                $courseClass->enrolled_count > 0
+                || $courseClass->studyPlanItems()->exists()
+                || $courseClass->classSessions()->exists()
+                || $courseClass->assignments()->exists()
+                || $courseClass->assessmentComponents()->exists()
+                || $courseClass->gradeScaleRanges()->exists()
+            ) {
+                $this->rejectMasterDelete('Kelas sudah memiliki peserta atau riwayat akademik sehingga tidak dapat dihapus.');
+            }
+
+            $courseClass->delete();
+        });
+    }
+
+    private function rejectMasterDelete(string $message): never
+    {
+        ApiResponse::throwError('MASTER_RECORD_IN_USE', $message, 409);
     }
 
     private function ensureUniqueClassCode(int $semesterId, int $courseId, string $classCode, ?int $ignoreId = null): void

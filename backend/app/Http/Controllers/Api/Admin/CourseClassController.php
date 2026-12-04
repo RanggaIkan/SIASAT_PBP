@@ -21,7 +21,13 @@ class CourseClassController extends Controller
     {
         $semesterId = $request->query('semester_id');
 
-        $classes = CourseClass::with([
+        $classes = CourseClass::withCount([
+            'studyPlanItems',
+            'classSessions',
+            'assignments',
+            'assessmentComponents',
+            'gradeScaleRanges',
+        ])->with([
             'semester',
             'course',
             'lecturer.user:id,username,name,is_active',
@@ -48,5 +54,12 @@ class CourseClassController extends Controller
         $updated = $this->masterService->updateCourseClass($courseClass, $request->validated());
 
         return ApiResponse::success($updated, 'Kelas paralel berhasil diperbarui.');
+    }
+
+    public function destroy(int $classId): JsonResponse
+    {
+        $this->masterService->deleteCourseClass(CourseClass::findOrFail($classId));
+
+        return ApiResponse::success(null, 'Kelas paralel berhasil dihapus.');
     }
 }

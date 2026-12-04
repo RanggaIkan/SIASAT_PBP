@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Search } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import api, { unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
 import { preventInvalidNumericKey, preventInvalidNumericPaste } from '../../lib/numericInput'
@@ -7,6 +7,7 @@ import {
   AlertBanner,
   Card,
   DataTable,
+  DeleteConfirmModal,
   Field,
   LoadingButton,
   Modal,
@@ -52,6 +53,9 @@ export function StudentsPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const fetchStudents = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -147,6 +151,22 @@ export function StudentsPage() {
     }
   }
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await api.delete(`/admin/students/${deleteTarget.id}`)
+      showToast('Data mahasiswa berhasil dihapus.')
+      setDeleteTarget(null)
+      await fetchStudents(true)
+    } catch (error) {
+      setDeleteError(error)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const columns = [
     {
       key: 'student_number',
@@ -204,16 +224,22 @@ export function StudentsPage() {
       key: 'actions',
       label: 'Aksi',
       align: 'right',
-      render: (row) => (
-        <LoadingButton
-          variant="secondary"
-          size="sm"
-          icon={Pencil}
-          onClick={() => openEdit(row)}
-        >
-          Ubah
-        </LoadingButton>
-      ),
+      render: (row) => {
+        const hasHistory = Number(row.study_plans_count || 0) + Number(row.attendances_count || 0) + Number(row.assignment_submissions_count || 0) > 0
+        return (
+          <div className="inline-flex items-center gap-1.5">
+            <LoadingButton variant="secondary" size="sm" icon={Pencil} onClick={() => openEdit(row)}>Ubah</LoadingButton>
+            <LoadingButton
+              variant="danger"
+              size="sm"
+              icon={Trash2}
+              disabled={hasHistory}
+              title={hasHistory ? 'Mahasiswa yang memiliki riwayat akademik tidak dapat dihapus.' : 'Hapus mahasiswa'}
+              onClick={() => { setDeleteTarget(row); setDeleteError(null) }}
+            >Hapus</LoadingButton>
+          </div>
+        )
+      },
     },
   ]
 
@@ -433,6 +459,15 @@ export function StudentsPage() {
           </div>
         </form>
       </Modal>
+      <DeleteConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Hapus mahasiswa?"
+        description={`Akun dan data ${deleteTarget?.user?.name || deleteTarget?.name || 'mahasiswa'} akan dihapus. Mahasiswa yang memiliki riwayat akademik tidak dapat dihapus.`}
+        loading={deleting}
+        error={deleteError}
+        onClose={() => { if (!deleting) { setDeleteTarget(null); setDeleteError(null) } }}
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

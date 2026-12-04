@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Eye, Pencil, Plus } from 'lucide-react'
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
 import { preventInvalidNumericKey, preventInvalidNumericPaste } from '../../lib/numericInput'
@@ -14,6 +14,7 @@ import {
   AlertBanner,
   Card,
   DataTable,
+  DeleteConfirmModal,
   EmptyState,
   Field,
   LoadingButton,
@@ -55,6 +56,9 @@ export function ClassesPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   // Monitoring slideover state
   const [monitorClass, setMonitorClass] = useState(null)
@@ -180,6 +184,22 @@ export function ClassesPage() {
     }
   }
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await api.delete(`/admin/classes/${deleteTarget.id}`)
+      showToast('Kelas paralel berhasil dihapus.')
+      setDeleteTarget(null)
+      await Promise.all([fetchClasses(selectedSemesterId, true), fetchMeta()])
+    } catch (error) {
+      setDeleteError(error)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const openMonitor = async (row) => {
     setMonitorClass(row)
     setMonitorTab('participants')
@@ -292,7 +312,15 @@ export function ClassesPage() {
       key: 'actions',
       label: 'Aksi',
       align: 'right',
-      render: (row) => (
+      render: (row) => {
+        const hasHistory = Number(row.enrolled_count || 0) > 0
+          || Number(row.study_plan_items_count || 0) > 0
+          || Number(row.class_sessions_count || 0) > 0
+          || Number(row.assignments_count || 0) > 0
+          || Number(row.assessment_components_count || 0) > 0
+          || Number(row.grade_scale_ranges_count || 0) > 0
+        const isActiveSemester = Boolean(row.semester?.is_active)
+        return (
         <div className="inline-flex items-center gap-1.5">
           <LoadingButton
             variant="secondary"
@@ -310,8 +338,18 @@ export function ClassesPage() {
           >
             Monitoring
           </LoadingButton>
+          <LoadingButton
+            variant="danger"
+            size="sm"
+            icon={Trash2}
+            disabled={isActiveSemester || hasHistory}
+            title={isActiveSemester ? 'Kelas pada semester aktif tidak dapat dihapus.' : 'Kelas dengan peserta atau riwayat akademik tidak dapat dihapus.'}
+            onClick={() => { setDeleteTarget(row); setDeleteError(null) }}
+          >
+            Hapus
+          </LoadingButton>
         </div>
-      ),
+      )},
     },
   ]
 
@@ -586,6 +624,15 @@ export function ClassesPage() {
           </div>
         </form>
       </Modal>
+      <DeleteConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Hapus kelas paralel?"
+        description={`Kelas ${deleteTarget?.course?.course_code || ''} ${deleteTarget?.class_code || ''} akan dihapus. Kelas semester aktif atau kelas yang memiliki peserta, pertemuan, tugas, atau penilaian tidak dapat dihapus.`}
+        loading={deleting}
+        error={deleteError}
+        onClose={() => { if (!deleting) { setDeleteTarget(null); setDeleteError(null) } }}
+        onConfirm={handleDelete}
+      />
 
       {/* Monitoring Slideover */}
       <Modal

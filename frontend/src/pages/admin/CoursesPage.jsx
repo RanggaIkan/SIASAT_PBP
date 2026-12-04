@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Search } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import api, { unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
 import {
   AlertBanner,
   Card,
   DataTable,
+  DeleteConfirmModal,
   Field,
   LoadingButton,
   Modal,
@@ -33,6 +34,9 @@ export function CoursesPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const fetchCourses = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -110,6 +114,22 @@ export function CoursesPage() {
     }
   }
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await api.delete(`/admin/courses/${deleteTarget.id}`)
+      showToast('Mata kuliah berhasil dihapus.')
+      setDeleteTarget(null)
+      await fetchCourses(true)
+    } catch (error) {
+      setDeleteError(error)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const columns = [
     {
       key: 'course_code',
@@ -140,16 +160,22 @@ export function CoursesPage() {
       key: 'actions',
       label: 'Aksi',
       align: 'right',
-      render: (row) => (
-        <LoadingButton
-          variant="secondary"
-          size="sm"
-          icon={Pencil}
-          onClick={() => openEdit(row)}
-        >
-          Ubah
-        </LoadingButton>
-      ),
+      render: (row) => {
+        const inUse = Number(row.course_classes_count || 0) + Number(row.study_plan_items_count || 0) > 0
+        return (
+          <div className="inline-flex items-center gap-1.5">
+            <LoadingButton variant="secondary" size="sm" icon={Pencil} onClick={() => openEdit(row)}>Ubah</LoadingButton>
+            <LoadingButton
+              variant="danger"
+              size="sm"
+              icon={Trash2}
+              disabled={inUse}
+              title={inUse ? 'Mata kuliah yang sudah dipakai pada kelas atau KRS tidak dapat dihapus.' : 'Hapus mata kuliah'}
+              onClick={() => { setDeleteTarget(row); setDeleteError(null) }}
+            >Hapus</LoadingButton>
+          </div>
+        )
+      },
     },
   ]
 
@@ -295,6 +321,15 @@ export function CoursesPage() {
           </div>
         </form>
       </Modal>
+      <DeleteConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Hapus mata kuliah?"
+        description={`Mata kuliah ${deleteTarget?.course_code || ''} ${deleteTarget?.course_name || ''} akan dihapus. Mata kuliah yang sudah dipakai pada kelas atau KRS tidak dapat dihapus.`}
+        loading={deleting}
+        error={deleteError}
+        onClose={() => { if (!deleting) { setDeleteTarget(null); setDeleteError(null) } }}
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

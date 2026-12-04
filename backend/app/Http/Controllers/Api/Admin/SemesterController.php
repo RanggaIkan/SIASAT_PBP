@@ -18,7 +18,8 @@ class SemesterController extends Controller
 
     public function index(): JsonResponse
     {
-        $semesters = Semester::orderByDesc('is_active')
+        $semesters = Semester::withCount(['courseClasses', 'studyPlans'])
+            ->orderByDesc('is_active')
             ->orderByDesc('code')
             ->with(['availableClasses.course', 'availableClasses.lecturer.user:id,username,name'])
             ->get();
@@ -39,5 +40,12 @@ class SemesterController extends Controller
         $updated = $this->masterService->updateSemester($semester, $request->validated(), (int) $request->user()->id);
 
         return ApiResponse::success($updated, 'Data semester berhasil diperbarui.');
+    }
+
+    public function destroy(int $semesterId): JsonResponse
+    {
+        $this->masterService->deleteSemester(Semester::findOrFail($semesterId));
+
+        return ApiResponse::success(null, 'Data semester berhasil dihapus.');
     }
 }
