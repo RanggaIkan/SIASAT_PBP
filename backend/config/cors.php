@@ -11,7 +11,9 @@ return [
         env('FRONTEND_URL'),
     ]))),
 
-    'allowed_origins_patterns' => [],
+    'allowed_origins_patterns' => [
+        '#^https?://(localhost|127\.0\.0\.1):517[0-9]$#',
+    ],
 
     'allowed_headers' => ['*'],
 

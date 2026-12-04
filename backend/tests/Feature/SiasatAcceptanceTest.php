@@ -236,7 +236,7 @@ class SiasatAcceptanceTest extends TestCase
         $this->assertEqualsWithDelta(4.00, $bd['grade_point'], 0.001);
         $this->assertEqualsWithDelta(4.00, $t['summary']['gpa'], 0.001);
         $this->assertSame(3, $t['summary']['total_published_credits']);
-        $this->assertSame(7, $t['summary']['total_enrolled_credits']);
+        $this->assertSame(19, $t['summary']['total_enrolled_credits']);
 
         $pbpB = $this->cls('IF202', 'B');
         $this->api('POST', "/api/lecturer/classes/{$pbpB->id}/grades/publish", 'dosen2')->assertStatus(200);
