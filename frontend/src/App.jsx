@@ -16,11 +16,13 @@ import AuditLogsPage from './pages/admin/AuditLogsPage'
 
 import KrsPage from './pages/student/KrsPage'
 import StudyPlanPage from './pages/student/StudyPlanPage'
+import AssignmentsPage from './pages/student/AssignmentsPage'
 import SchedulePage from './pages/student/SchedulePage'
 import AttendancePage from './pages/student/AttendancePage'
 import TranscriptPage from './pages/student/TranscriptPage'
 
 import LecturerClassesPage from './pages/lecturer/LecturerClassesPage'
+import LecturerAssignmentsPage from './pages/lecturer/LecturerAssignmentsPage'
 import LecturerClassDetailPage from './pages/lecturer/LecturerClassDetailPage'
 
 function RootRedirect() {
@@ -122,6 +124,14 @@ export function App() {
               }
             />
             <Route
+              path="/student/assignments"
+              element={
+                <RoleShell role="student">
+                  <AssignmentsPage />
+                </RoleShell>
+              }
+            />
+            <Route
               path="/student/schedule"
               element={
                 <RoleShell role="student">
@@ -168,6 +178,14 @@ export function App() {
               element={
                 <RoleShell role="lecturer">
                   <LecturerClassesPage view="grades" />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/assignments"
+              element={
+                <RoleShell role="lecturer">
+                  <LecturerAssignmentsPage />
                 </RoleShell>
               }
             />

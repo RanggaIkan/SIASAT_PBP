@@ -1,0 +1,314 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { CalendarClock, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import api, { unwrapData, unwrapList } from '../../lib/api'
+import { parseApiError } from '../../lib/apiError'
+import { formatWibDateTime, fromWibInputValue, toWibInputValue } from '../../lib/datetime'
+import {
+  AlertBanner,
+  Card,
+  EmptyState,
+  Field,
+  LoadingButton,
+  Modal,
+  SkeletonList,
+  getControlClass,
+  useToast,
+} from '../../components/ui'
+
+const EMPTY_FORM = { title: '', description: '', due_date: '', due_hour: '23', due_minute: '59' }
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'))
+const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'))
+
+export function LecturerAssignmentsPage() {
+  const { showToast } = useToast()
+  const [classes, setClasses] = useState([])
+  const [selectedClassId, setSelectedClassId] = useState('')
+  const [assignments, setAssignments] = useState([])
+  const [loadingClasses, setLoadingClasses] = useState(true)
+  const [loadingAssignments, setLoadingAssignments] = useState(false)
+  const [pageError, setPageError] = useState(null)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingAssignment, setEditingAssignment] = useState(null)
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [formError, setFormError] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [dueDateError, setDueDateError] = useState('')
+  const nowWibInput = toWibInputValue(new Date().toISOString())
+  const minDueDate = nowWibInput.slice(0, 10)
+  const minDueTime = nowWibInput.slice(11, 16)
+
+  const selectedClass = useMemo(
+    () => classes.find((item) => String(item.id) === String(selectedClassId)) || null,
+    [classes, selectedClassId]
+  )
+  const fieldErrors = formError ? parseApiError(formError).fieldErrors : {}
+
+  useEffect(() => {
+    let active = true
+    const loadClasses = async () => {
+      setLoadingClasses(true)
+      setPageError(null)
+      try {
+        const response = await api.get('/lecturer/classes')
+        if (!active) return
+        const list = unwrapList(response)
+        setClasses(list)
+        setSelectedClassId((current) =>
+          list.some((item) => String(item.id) === String(current))
+            ? current
+            : String(list[0]?.id || '')
+        )
+      } catch (error) {
+        if (active) setPageError(error)
+      } finally {
+        if (active) setLoadingClasses(false)
+      }
+    }
+    loadClasses()
+    return () => { active = false }
+  }, [])
+
+  const fetchAssignments = useCallback(async () => {
+    if (!selectedClassId) {
+      setAssignments([])
+      return
+    }
+    setLoadingAssignments(true)
+    setPageError(null)
+    try {
+      const response = await api.get(`/lecturer/classes/${selectedClassId}/assignments`)
+      const payload = unwrapData(response)
+      setAssignments(Array.isArray(payload?.assignments) ? payload.assignments : [])
+    } catch (error) {
+      setPageError(error)
+    } finally {
+      setLoadingAssignments(false)
+    }
+  }, [selectedClassId])
+
+  useEffect(() => {
+    fetchAssignments()
+  }, [fetchAssignments])
+
+  const openCreate = () => {
+    setEditingAssignment(null)
+    const defaultDue = toWibInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString())
+    setForm({ ...EMPTY_FORM, due_date: defaultDue.slice(0, 10), due_hour: '23', due_minute: '59' })
+    setFormError(null)
+    setDueDateError('')
+    setModalOpen(true)
+  }
+
+  const openEdit = (assignment) => {
+    setEditingAssignment(assignment)
+    setForm({
+      title: assignment.title || '',
+      description: assignment.description || '',
+      due_date: toWibInputValue(assignment.due_at).slice(0, 10),
+      due_hour: toWibInputValue(assignment.due_at).slice(11, 13),
+      due_minute: toWibInputValue(assignment.due_at).slice(14, 16),
+    })
+    setFormError(null)
+    setDueDateError('')
+    setModalOpen(true)
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    const dueAt = fromWibInputValue(`${form.due_date}T${form.due_hour}:${form.due_minute}`)
+    if (!dueAt || new Date(dueAt).getTime() <= Date.now()) {
+      setDueDateError('Pilih tenggat pada waktu yang akan datang.')
+      return
+    }
+    setSaving(true)
+    setFormError(null)
+    setDueDateError('')
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim() || null,
+      due_at: dueAt,
+    }
+    try {
+      if (editingAssignment) {
+        await api.put(`/lecturer/assignments/${editingAssignment.id}`, payload)
+        showToast('Tugas berhasil diperbarui.')
+      } else {
+        await api.post(`/lecturer/classes/${selectedClassId}/assignments`, payload)
+        showToast('Tugas berhasil dibuat.')
+      }
+      setModalOpen(false)
+      await fetchAssignments()
+    } catch (error) {
+      setFormError(error)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await api.delete(`/lecturer/assignments/${deleteTarget.id}`)
+      showToast('Tugas berhasil dihapus.')
+      setDeleteTarget(null)
+      await fetchAssignments()
+    } catch (error) {
+      setPageError(error)
+      setDeleteTarget(null)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  if (loadingClasses) return <Card padding="p-0"><SkeletonList rows={4} /></Card>
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="font-heading text-xl font-semibold text-[#1E293B]">Pengelolaan Tugas</h2>
+          <p className="text-sm text-[#64748B]">{selectedClass?.course?.course_name || 'Pilih kelas yang diampu'}</p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <select
+            value={selectedClassId}
+            onChange={(event) => setSelectedClassId(event.target.value)}
+            className={`${getControlClass(false)} sm:min-w-72`}
+            disabled={classes.length === 0}
+            aria-label="Pilih kelas"
+          >
+            {classes.map((courseClass) => (
+              <option key={courseClass.id} value={courseClass.id}>
+                {courseClass.course?.course_code} · {courseClass.course?.course_name} · Kelas {courseClass.class_code}
+              </option>
+            ))}
+          </select>
+          <LoadingButton icon={Plus} disabled={!selectedClassId} onClick={openCreate}>
+            Tambah Tugas
+          </LoadingButton>
+        </div>
+      </div>
+
+      {pageError && <AlertBanner error={pageError} onDismiss={() => setPageError(null)} />}
+
+      {!selectedClass ? (
+        <Card><EmptyState title="Belum ada kelas diampu" description="Tugas dapat dibuat setelah kelas ditetapkan kepada Anda." /></Card>
+      ) : loadingAssignments ? (
+        <Card padding="p-0"><SkeletonList rows={3} /></Card>
+      ) : assignments.length === 0 ? (
+        <Card><EmptyState title="Belum ada tugas" description="Belum ada tugas untuk kelas ini." /></Card>
+      ) : (
+        <div className="space-y-3">
+          {assignments.map((assignment) => (
+            <Card key={assignment.id} padding="p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-heading text-base font-semibold text-[#1E293B]">{assignment.title}</h3>
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
+                      <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                      Tenggat {formatWibDateTime(assignment.due_at)}
+                    </span>
+                  </div>
+                  {assignment.description && <p className="whitespace-pre-line text-sm text-[#64748B]">{assignment.description}</p>}
+                  {Array.isArray(assignment.submissions) && assignment.submissions.length > 0 && (
+                    <div className="mt-3 border-t border-slate-100 pt-3">
+                      <p className="mb-2 text-xs font-semibold text-[#475569]">Pengumpulan ({assignment.submissions.length})</p>
+                      <ul className="space-y-2">
+                        {assignment.submissions.map((submission) => (
+                          <li key={submission.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <span className="text-[#334155]">{submission.student?.user?.name || submission.student?.student_number || 'Mahasiswa'}</span>
+                            <a href={submission.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Buka proyek
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {(!Array.isArray(assignment.submissions) || assignment.submissions.length === 0) && (
+                    <p className="mt-3 text-xs text-[#64748B]">Belum ada mahasiswa mengirim link proyek.</p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <LoadingButton variant="secondary" size="sm" icon={Pencil} onClick={() => openEdit(assignment)}>Ubah</LoadingButton>
+                  <LoadingButton variant="danger" size="sm" icon={Trash2} onClick={() => setDeleteTarget(assignment)}>Hapus</LoadingButton>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => !saving && setModalOpen(false)}
+        dismissible={!saving}
+        title={editingAssignment ? 'Ubah Tugas' : 'Tambah Tugas'}
+        size="lg"
+        footer={<>
+          <LoadingButton variant="secondary" disabled={saving} onClick={() => setModalOpen(false)}>Batal</LoadingButton>
+          <LoadingButton variant="primary" loading={saving} loadingText="Menyimpan..." onClick={() => document.getElementById('assignment-form')?.requestSubmit()}>Simpan Tugas</LoadingButton>
+        </>}
+      >
+        <form id="assignment-form" className="space-y-4" onSubmit={handleSubmit}>
+          {formError && <AlertBanner error={formError} onDismiss={() => setFormError(null)} />}
+          <Field label="Judul tugas" htmlFor="assignment-title" required error={fieldErrors.title?.[0]}>
+            <input id="assignment-title" required maxLength={180} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} className={getControlClass(Boolean(fieldErrors.title))} />
+          </Field>
+          <Field label="Deskripsi" htmlFor="assignment-description" error={fieldErrors.description?.[0]}>
+            <textarea id="assignment-description" rows={4} maxLength={5000} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} className={getControlClass(Boolean(fieldErrors.description))} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Tanggal tenggat" htmlFor="assignment-due-date" required error={dueDateError || fieldErrors.due_at?.[0]}>
+              <input id="assignment-due-date" type="date" required min={minDueDate} value={form.due_date} onChange={(event) => { setForm((current) => ({ ...current, due_date: event.target.value })); setDueDateError('') }} className={getControlClass(Boolean(dueDateError || fieldErrors.due_at))} />
+            </Field>
+            <Field label="Jam tenggat (WIB)" htmlFor="assignment-due-hour" required error={dueDateError ? undefined : fieldErrors.due_at?.[0]}>
+              <div className="flex items-center gap-2">
+                <select
+                  id="assignment-due-hour"
+                  aria-label="Jam"
+                  required
+                  value={form.due_hour}
+                  onChange={(event) => { setForm((current) => ({ ...current, due_hour: event.target.value })); setDueDateError('') }}
+                  className={getControlClass(Boolean(dueDateError || fieldErrors.due_at))}
+                >
+                  {HOUR_OPTIONS.map((hour) => <option key={hour} value={hour}>{hour}</option>)}
+                </select>
+                <span aria-hidden="true" className="font-semibold text-[#64748B]">:</span>
+                <select
+                  aria-label="Menit"
+                  required
+                  value={form.due_minute}
+                  onChange={(event) => { setForm((current) => ({ ...current, due_minute: event.target.value })); setDueDateError('') }}
+                  className={getControlClass(Boolean(dueDateError || fieldErrors.due_at))}
+                >
+                  {MINUTE_OPTIONS.map((minute) => <option key={minute} value={minute}>{minute}</option>)}
+                </select>
+              </div>
+            </Field>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        dismissible={!deleting}
+        size="sm"
+        title="Hapus tugas?"
+        footer={<>
+          <LoadingButton variant="secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>Batal</LoadingButton>
+          <LoadingButton variant="danger" loading={deleting} loadingText="Menghapus..." onClick={handleDelete}>Hapus</LoadingButton>
+        </>}
+      >
+        <p className="text-sm text-[#64748B]">Tugas “{deleteTarget?.title}” akan dihapus dari kelas ini.</p>
+      </Modal>
+    </div>
+  )
+}
+
+export default LecturerAssignmentsPage
