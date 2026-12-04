@@ -57,6 +57,11 @@ class CourseClass extends Model
         return $this->hasMany(ClassSession::class);
     }
 
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(Assignment::class)->orderBy('due_at');
+    }
+
     public function assessmentComponents(): HasMany
     {
         return $this->hasMany(AssessmentComponent::class)->orderBy('position');

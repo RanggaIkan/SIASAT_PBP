@@ -31,12 +31,14 @@ const NAV_BY_ROLE = {
     { label: 'Jadwal Kuliah', to: '/student/schedule', icon: CalendarDays },
     { label: 'Presensi', to: '/student/attendance', icon: CheckSquare },
     { label: 'Kartu Studi', to: '/student/study-plan', icon: FileText },
+    { label: 'Tugas', to: '/student/assignments', icon: ClipboardList },
     { label: 'KHS', to: '/student/transcript', icon: GraduationCap },
     { label: 'Ambil Mata Kuliah', to: '/student/krs', icon: ClipboardList },
   ],
   lecturer: [
     { label: 'Kelas Diampu', to: '/lecturer/classes', icon: Presentation },
     { label: 'Presensi', to: '/lecturer/attendance', icon: CheckSquare },
+    { label: 'Tugas', to: '/lecturer/assignments', icon: ClipboardList },
     { label: 'Penilaian Kelas', to: '/lecturer/grades', icon: ClipboardList },
   ],
 }

@@ -36,6 +36,13 @@ export function Modal({
   const titleId = useId()
   const panelRef = useRef(null)
   const previousFocusRef = useRef(null)
+  const onCloseRef = useRef(onClose)
+  const dismissibleRef = useRef(dismissible)
+
+  // Keep event handlers current without restarting the dialog's focus lifecycle
+  // every time a parent rerenders (for example, on each keystroke in a form).
+  onCloseRef.current = onClose
+  dismissibleRef.current = dismissible
 
   useEffect(() => {
     if (!isOpen) return undefined
@@ -58,9 +65,9 @@ export function Modal({
     }, 10)
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && dismissible) {
+      if (e.key === 'Escape' && dismissibleRef.current) {
         e.preventDefault()
-        onClose?.()
+        onCloseRef.current?.()
         return
       }
       if (e.key === 'Tab' && panelRef.current) {
@@ -91,7 +98,7 @@ export function Modal({
         previousFocusRef.current.focus()
       }
     }
-  }, [isOpen, dismissible, onClose])
+  }, [isOpen])
 
   if (!isOpen) return null
 

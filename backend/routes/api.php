@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Admin\SemesterController;
 use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Lecturer\AttendanceController;
+use App\Http\Controllers\Api\Lecturer\AssignmentController as LecturerAssignmentController;
 use App\Http\Controllers\Api\Lecturer\ClassSessionController;
 use App\Http\Controllers\Api\Lecturer\GradeController;
 use App\Http\Controllers\Api\Lecturer\LecturerClassController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Api\Student\StudentSessionAttendanceController;
 use App\Http\Controllers\Api\Student\StudentProfilePhotoController;
 use App\Http\Controllers\Api\Student\StudentTranscriptController;
 use App\Http\Controllers\Api\Student\StudyPlanController;
+use App\Http\Controllers\Api\Student\AssignmentController as StudentAssignmentController;
 use App\Support\ApiResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -79,6 +81,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::prefix('student')->middleware('role:student')->group(function () {
         Route::post('/profile/photo', [StudentProfilePhotoController::class, 'store']);
+        Route::get('/assignments', [StudentAssignmentController::class, 'index']);
+        Route::put('/assignments/{assignmentId}/submission', [StudentAssignmentController::class, 'submit']);
         Route::get('/semesters', [CatalogController::class, 'semesters']);
         Route::get('/classes', [CatalogController::class, 'classes']);
 
@@ -97,6 +101,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::prefix('lecturer')->middleware('role:lecturer')->group(function () {
         Route::get('/classes', [LecturerClassController::class, 'index']);
         Route::get('/classes/{classId}/participants', [LecturerClassController::class, 'participants']);
+        Route::get('/classes/{classId}/assignments', [LecturerAssignmentController::class, 'lecturerIndex']);
+        Route::post('/classes/{classId}/assignments', [LecturerAssignmentController::class, 'store']);
+        Route::put('/assignments/{assignmentId}', [LecturerAssignmentController::class, 'update']);
+        Route::delete('/assignments/{assignmentId}', [LecturerAssignmentController::class, 'destroy']);
 
         Route::get('/classes/{classId}/sessions', [ClassSessionController::class, 'index']);
         Route::post('/classes/{classId}/sessions', [ClassSessionController::class, 'store']);
