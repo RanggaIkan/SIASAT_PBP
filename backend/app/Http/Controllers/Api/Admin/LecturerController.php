@@ -23,6 +23,7 @@ class LecturerController extends Controller
         $isActive = $request->query('is_active');
 
         $lecturers = Lecturer::with('user:id,username,name,role,is_active')
+            ->withCount('courseClasses')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('lecturer_number', 'like', "%{$search}%")
@@ -58,5 +59,12 @@ class LecturerController extends Controller
         $updated = $this->masterService->updateLecturer($lecturer, $request->validated(), (int) $request->user()->id);
 
         return ApiResponse::success($updated, 'Data dosen berhasil diperbarui.');
+    }
+
+    public function destroy(int $lecturerId): JsonResponse
+    {
+        $this->masterService->deleteLecturer(Lecturer::findOrFail($lecturerId));
+
+        return ApiResponse::success(null, 'Data dosen berhasil dihapus.');
     }
 }

@@ -22,6 +22,7 @@ class CourseController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         $courses = Course::query()
+            ->withCount(['courseClasses', 'studyPlanItems'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('course_code', 'like', "%{$search}%")
@@ -47,5 +48,12 @@ class CourseController extends Controller
         $updated = $this->masterService->updateCourse($course, $request->validated());
 
         return ApiResponse::success($updated, 'Mata kuliah berhasil diperbarui.');
+    }
+
+    public function destroy(int $courseId): JsonResponse
+    {
+        $this->masterService->deleteCourse(Course::findOrFail($courseId));
+
+        return ApiResponse::success(null, 'Mata kuliah berhasil dihapus.');
     }
 }

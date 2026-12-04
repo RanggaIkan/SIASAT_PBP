@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { CalendarCheck, CalendarX, Pencil, Plus } from 'lucide-react'
+import { CalendarCheck, CalendarX, Pencil, Plus, Trash2 } from 'lucide-react'
 import api, { unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
 import {
@@ -14,6 +14,7 @@ import {
   AlertBanner,
   Card,
   DataTable,
+  DeleteConfirmModal,
   Field,
   LoadingButton,
   Modal,
@@ -59,6 +60,9 @@ export function SemestersPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const fetchSemesters = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -163,6 +167,22 @@ export function SemestersPage() {
     }
   }
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await api.delete(`/admin/semesters/${deleteTarget.id}`)
+      showToast('Semester berhasil dihapus.')
+      setDeleteTarget(null)
+      await fetchSemesters(true)
+    } catch (error) {
+      setDeleteError(error)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const handleQuickKrs = async (row, mode) => {
     setPageError(null)
     const now = Date.now()
@@ -255,7 +275,7 @@ export function SemestersPage() {
       key: 'actions',
       label: 'Aksi',
       align: 'right',
-      className: 'min-w-[230px] whitespace-nowrap',
+      className: 'min-w-[290px] whitespace-nowrap',
       render: (row) => (
         <div className="inline-flex items-center justify-end gap-1.5">
           <LoadingButton
@@ -287,6 +307,17 @@ export function SemestersPage() {
             onClick={() => openEdit(row)}
           >
             Ubah
+          </LoadingButton>
+          <LoadingButton
+            variant="danger"
+            size="sm"
+            icon={Trash2}
+            disabled={Boolean(row.is_active) || Number(row.course_classes_count || 0) > 0 || Number(row.study_plans_count || 0) > 0}
+            title={row.is_active ? 'Semester aktif tidak dapat dihapus.' : 'Semester yang sudah memiliki kelas atau KRS tidak dapat dihapus.'}
+            aria-label={`Hapus ${row.name}`}
+            onClick={() => { setDeleteTarget(row); setDeleteError(null) }}
+          >
+            Hapus
           </LoadingButton>
         </div>
       ),
@@ -528,6 +559,15 @@ export function SemestersPage() {
           </div>
         </form>
       </Modal>
+      <DeleteConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Hapus semester?"
+        description={`Semester ${deleteTarget?.name || ''} akan dihapus. Semester aktif atau semester yang sudah memiliki kelas/KRS tidak dapat dihapus.`}
+        loading={deleting}
+        error={deleteError}
+        onClose={() => { if (!deleting) { setDeleteTarget(null); setDeleteError(null) } }}
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

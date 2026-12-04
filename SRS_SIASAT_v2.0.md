@@ -4,7 +4,7 @@
 
 | Informasi Dokumen | Keterangan |
 | :--- | :--- |
-| **Versi** | `2.0` — Final Production-Ready Baseline; standardisasi penuh skema database, Eloquent Model, Service Layer, dan REST API ke konvensi bahasa Inggris Laravel; penutupan celah aturan bisnis (*edge cases*); penambahan standar *JSON Envelope*, NFR kuantitatif, prosedur uji *concurrency*, dan *Requirements Traceability Matrix* (RTM). |
+| **Versi** | `2.3` — Baseline kebutuhan SIASAT, termasuk tugas kelas, pengumpulan link proyek, dan penghapusan aman data master tanpa menghapus data akademik yang sedang digunakan. |
 | **Tanggal** | 19 November 2026 |
 | **Status** | Final Production-Ready Baseline (Acuan Implementasi & Pengujian). |
 | **Platform** | Aplikasi Web (*Single Page Application* + *RESTful API*) |
@@ -25,6 +25,7 @@
 | **2.0** | 19 November 2026 | **Final Production-Ready Baseline**: (1) Standardisasi penuh penamaan 12 tabel, kolom, nilai ENUM, Model Eloquent, Service Layer, dan endpoint API ke bahasa Inggris sesuai konvensi Laravel; (2) Sinkronisasi penomoran `FR-01`..`FR-32`, `BR-01`..`BR-22`, `NFR-01`..`NFR-15`, dan `UC-00`..`UC-07` (termasuk spesifikasi detail `UC-00` dan `UC-05`); (3) Penutupan *edge cases* aturan bisnis (penyimpanan *draft* KRS di database, aturan *re-open* presensi, prioritas `score` vs `grade_letter`, aturan publikasi & revisi nilai, proteksi kuota & jadwal kelas aktif, `ON DELETE RESTRICT`, pencabutan sesi akun nonaktif, serta syarat edit/hapus pertemuan); (4) Pelengkapan kontrak REST API & standar *JSON Envelope*; (5) Penambahan metrik NFR terukur, prosedur uji *edge cases*, dan **Lampiran C — Requirements Traceability Matrix (RTM)**. |
 | **2.1** | 4 Desember 2026 | Sinkronisasi rancangan tugas kelas: penambahan `FR-33`, `BR-23`, `UC-08`, endpoint tugas dosen/mahasiswa, tabel `assignments`, pembatasan akses ke peserta KRS Final, dan tautan Drive pengumpulan. Model data diperbarui untuk tabel penilaian dan pembukaan kelas KRS. |
 | **2.2** | 4 Desember 2026 | Tugas memakai tenggat tanggal dan jam WIB yang harus di masa depan. Mahasiswa mengirim link Drive proyek; dosen melihat pengumpulan per mahasiswa. Penambahan tabel `assignment_submissions` dan endpoint pengiriman link. |
+| **2.3** | 4 Desember 2026 | Penambahan operasi hapus data master akademik dengan konfirmasi dan validasi referensi; semester aktif, kelas pada semester aktif/berriwayat, serta mata kuliah yang dipakai kelas atau KRS dilindungi dari penghapusan. |
 
 ---
 
@@ -271,12 +272,12 @@ Seluruh kebutuhan fungsional disusun berurutan dari `FR-01` hingga `FR-32` tanpa
 | **FR-01** | `FR-01` | Autentikasi & Menu Peran | Sistem harus memverifikasi `username`, `password`, dan status `is_active = true` saat pengguna login, menerbitkan token autentikasi Sanctum, serta menampilkan navigasi menu sesuai perannya (`admin`, `lecturer`, atau `student`). |
 | **FR-02** | `FR-01`, `NFR-01` | Otorisasi Peran & Kepemilikan | Sistem harus memvalidasi peran pengguna dan hak kepemilikan terhadap kelas atau data pribadi pada setiap permintaan API di backend, termasuk menolak akses melalui tautan atau pemanggilan endpoint langsung. |
 | **FR-03** | Tambahan v2.0 | Penonaktifan Akun & Pencabutan Sesi | Apabila Admin Akademik mengubah status akun pengguna menjadi nonaktif (`users.is_active = false`), sistem harus menolak login akun tersebut dan segera mencabut seluruh token sesi aktif pengguna terkait. |
-| **FR-04** | `FR-02` | Manajemen Data Mahasiswa | Admin Akademik dapat menambah, melihat, mencari, dan memperbarui data mahasiswa (`students` beserta akun `users`), mencakup `student_number` (NIM) unik, nama, `study_program`, `cohort_year`, `max_credits` (default 24), dan status aktif. |
-| **FR-05** | `FR-02` | Manajemen Data Dosen | Admin Akademik dapat menambah, melihat, mencari, dan memperbarui data dosen (`lecturers` beserta akun `users`), mencakup `lecturer_number` (NIDN) unik, nama, `faculty`, dan status aktif. |
-| **FR-06** | `FR-02` | Manajemen Mata Kuliah | Admin Akademik dapat menambah, melihat, mencari, dan memperbarui data mata kuliah (`courses`), mencakup `course_code` unik, `course_name`, bobot SKS (`credits` 1–6), dan status aktif. |
-| **FR-07** | `FR-02` | Manajemen Semester | Admin Akademik dapat menambah, melihat, dan memperbarui data semester (`semesters`), mencakup `code` unik, `name`, serta mengatur status aktif (`is_active`), di mana maksimal satu semester berstatus aktif pada satu waktu. |
+| **FR-04** | `FR-02` | Manajemen Data Mahasiswa | Admin Akademik dapat menambah, melihat, mencari, memperbarui, dan menghapus data mahasiswa (`students` beserta akun `users`), mencakup `student_number` (NIM) unik, nama, `study_program`, `cohort_year`, `max_credits` (default 24), dan status aktif. Penghapusan hanya diizinkan jika mahasiswa belum memiliki riwayat akademik; selain itu akun dapat dinonaktifkan. |
+| **FR-05** | `FR-02` | Manajemen Data Dosen | Admin Akademik dapat menambah, melihat, mencari, memperbarui, dan menghapus data dosen (`lecturers` beserta akun `users`), mencakup `lecturer_number` (NIDN) unik, nama, `faculty`, dan status aktif. Dosen yang tercatat sebagai pengampu kelas tidak dapat dihapus. |
+| **FR-06** | `FR-02` | Manajemen Mata Kuliah | Admin Akademik dapat menambah, melihat, mencari, memperbarui, dan menghapus data mata kuliah (`courses`), mencakup `course_code` unik, `course_name`, bobot SKS (`credits` 1–6), dan status aktif. Mata kuliah yang dipakai kelas atau KRS tidak dapat dihapus. |
+| **FR-07** | `FR-02` | Manajemen Semester | Admin Akademik dapat menambah, melihat, memperbarui, dan menghapus data semester (`semesters`), mencakup `code` unik, `name`, serta mengatur status aktif (`is_active`), di mana maksimal satu semester berstatus aktif pada satu waktu. Semester aktif atau yang memiliki kelas/KRS tidak dapat dihapus. |
 | **FR-08** | `FR-04` | Pengaturan Periode KRS | Admin Akademik dapat menetapkan dan memperbarui waktu mulai (`enrollment_start_at`) dan waktu berakhir (`enrollment_end_at`) pengisian KRS pada suatu semester dalam zona waktu `Asia/Jakarta`. |
-| **FR-09** | `FR-03` | Pembukaan Kelas Paralel | Admin Akademik dapat membuka kelas paralel (`course_classes`) untuk suatu mata kuliah pada semester tertentu (misal *Basis Data A* dan *Basis Data B*) dengan menetapkan `class_code`, `lecturer_id`, `day_of_week`, `start_time`, `end_time`, `room`, dan `quota`. |
+| **FR-09** | `FR-03` | Pengelolaan Kelas Paralel | Admin Akademik dapat membuka dan memperbarui kelas paralel (`course_classes`) untuk suatu mata kuliah pada semester tertentu (misal *Basis Data A* dan *Basis Data B*) dengan menetapkan `class_code`, `lecturer_id`, `day_of_week`, `start_time`, `end_time`, `room`, dan `quota`. Kelas hanya dapat dihapus bila semesternya tidak aktif dan kelas belum memiliki peserta atau riwayat akademik. |
 | **FR-10** | `FR-03` | Validasi Bentrok Dosen & Ruang | Saat Admin Akademik membuka atau mengubah kelas pada semester yang sama, sistem harus menolak penyimpanan apabila terdapat irisan waktu pada hari yang sama untuk **dosen pengampu yang sama** atau **ruangan yang sama**. |
 | **FR-11** | Tambahan v2.0 | Proteksi Perubahan Kelas Aktif | Sistem harus menolak penurunan `quota` kelas di bawah jumlah peserta terdaftar (`quota < enrolled_count`) dan menolak perubahan jadwal (`day_of_week`, `start_time`, `end_time`) atau `course_id` apabila kelas tersebut sudah memiliki peserta KRS Final (`enrolled_count > 0`). |
 | **FR-12** | `FR-05` | Katalog Kelas pada Masa KRS | Mahasiswa dapat melihat daftar kelas yang dibuka pada semester aktif beserta informasi mata kuliah, SKS, kode kelas, dosen pengampu, jadwal, ruangan, kapasitas `quota`, dan `enrolled_count`. |
@@ -390,7 +391,7 @@ Zona waktu operasional aplikasi adalah `Asia/Jakarta` (WIB, UTC+7). Backend meng
 2. Jika `enrolled_count > 0` (atau kelas sudah direferensikan oleh `study_plan_items`), Admin Akademik dilarang mengubah `course_id`, `semester_id`, `day_of_week`, `start_time`, dan `end_time` (`409 Conflict`) agar tidak merusak validitas jadwal KRS mahasiswa yang sudah terdaftar. Perubahan `room` dan `lecturer_id` tetap diizinkan selama lolos validasi bentrok `BR-03`.
 
 ### BR-19 — Kebijakan Integritas Referensial (`ON DELETE RESTRICT`) dan Penonaktifan Akun
-1. Data master (`users`, `students`, `lecturers`, `semesters`, `courses`, `course_classes`) yang telah memiliki data transaksional (`study_plans`, `class_sessions`, `attendances`, `grades`) dilarang dihapus secara fisik (*hard delete*) dan dijaga dengan constraint `ON DELETE RESTRICT` di database. Penonaktifan dilakukan melalui bendera `is_active = false`.
+1. Data master yang masih direferensikan oleh data transaksional tidak boleh dihapus secara fisik (*hard delete*) dan relasi terkait dijaga dengan constraint `ON DELETE RESTRICT` di database. Penghapusan master yang tidak memiliki referensi hanya boleh dilakukan sesuai seluruh pemeriksaan `BR-24`; sebagai alternatif, akun dapat dinonaktifkan melalui `is_active = false`.
 2. Saat `users.is_active` diubah menjadi `false`, sistem langsung menghapus seluruh token di tabel `personal_access_tokens` untuk user tersebut dan menolak seluruh request berikutnya.
 
 ### BR-20 — Aturan Pengubahan dan Penghapusan Sesi Pertemuan (`class_sessions`)
@@ -411,6 +412,12 @@ Setiap eksekusi aksi berikut wajib menulis catatan ke tabel `audit_logs` di dala
 2. Hanya dosen yang tercatat sebagai pengampu kelas terkait yang boleh membuat, melihat, mengubah, atau menghapus tugas kelas tersebut.
 3. Mahasiswa hanya dapat melihat dan mengumpulkan tugas pada kelas yang tercantum di KRS Final miliknya. Link proyek hanya menerima URL HTTPS dari `drive.google.com` atau `docs.google.com`; mahasiswa dapat membuat atau memperbarui link sampai tenggat.
 4. Dosen pengampu dapat melihat nama peserta dan link proyek yang dikirim untuk setiap tugas di kelasnya.
+
+### BR-24 — Penghapusan Aman Data Master Akademik
+1. Operasi hapus data master harus menampilkan konfirmasi di antarmuka dan tetap divalidasi di backend. Jika data masih dipakai, backend menolak dengan `409 Conflict` dan kode `MASTER_RECORD_IN_USE`.
+2. Mahasiswa hanya dapat dihapus jika belum memiliki KRS, presensi, atau pengumpulan tugas. Dosen hanya dapat dihapus jika tidak tercatat sebagai pengampu kelas. Akun pengguna dan profil terkait dihapus bersama dalam satu transaksi.
+3. Mata kuliah hanya dapat dihapus jika belum dipakai kelas atau item KRS. Semester hanya dapat dihapus jika tidak aktif dan belum memiliki kelas atau KRS.
+4. Kelas paralel tidak dapat dihapus selama semesternya aktif atau jika memiliki peserta, KRS, pertemuan, tugas, komponen penilaian, atau skala nilai. Penghapusan data tanpa referensi dilakukan secara transaksional; kendala integritas database tetap menjadi perlindungan terakhir.
 
 ---
 
@@ -1399,18 +1406,23 @@ Seluruh endpoint menggunakan prefix `/api` dan mengembalikan format JSON. Selain
 | `GET /api/admin/students` | `admin` | Menampilkan daftar mahasiswa beserta status akun dan `max_credits` (`FR-04`). |
 | `POST /api/admin/students` | `admin` | Membuat akun `users` (`role = student`) dan profil `students` baru dalam satu transaksi (`FR-04`). |
 | `PUT /api/admin/students/{studentId}` | `admin` | Memperbarui data mahasiswa; jika `is_active` diubah ke `false`, cabut seluruh token Sanctum user tersebut (`FR-03`, `FR-04`). |
+| `DELETE /api/admin/students/{studentId}` | `admin` | Menghapus profil dan akun mahasiswa tanpa riwayat akademik; menolak jika ada KRS, presensi, atau pengumpulan tugas (`FR-04`, `BR-24`). |
 | `GET /api/admin/lecturers` | `admin` | Menampilkan daftar dosen beserta status akun (`FR-05`). |
 | `POST /api/admin/lecturers` | `admin` | Membuat akun `users` (`role = lecturer`) dan profil `lecturers` baru (`FR-05`). |
 | `PUT /api/admin/lecturers/{lecturerId}` | `admin` | Memperbarui data dosen; mencabut token jika dinonaktifkan (`FR-03`, `FR-05`). |
+| `DELETE /api/admin/lecturers/{lecturerId}` | `admin` | Menghapus profil dan akun dosen yang belum ditugaskan ke kelas (`FR-05`, `BR-24`). |
 | `GET /api/admin/courses` | `admin` | Menampilkan katalog seluruh mata kuliah (`FR-06`). |
 | `POST /api/admin/courses` | `admin` | Menambah mata kuliah baru (`course_code` unik, `credits` 1–6) (`FR-06`). |
 | `PUT /api/admin/courses/{courseId}` | `admin` | Memperbarui data mata kuliah (`FR-06`). |
+| `DELETE /api/admin/courses/{courseId}` | `admin` | Menghapus mata kuliah yang belum digunakan oleh kelas atau KRS (`FR-06`, `BR-24`). |
 | `GET /api/admin/semesters` | `admin` | Menampilkan daftar semester beserta jadwal periode KRS (`FR-07`, `FR-08`). |
 | `POST /api/admin/semesters` | `admin` | Membuat semester baru beserta `enrollment_start_at` dan `enrollment_end_at` (`FR-07`, `FR-08`). |
 | `PUT /api/admin/semesters/{semesterId}` | `admin` | Memperbarui semester, mengaktifkan semester (menonaktifkan semester lain), dan mengatur periode KRS (`FR-07`, `FR-08`). |
+| `DELETE /api/admin/semesters/{semesterId}` | `admin` | Menghapus semester nonaktif yang belum memiliki kelas atau KRS (`FR-07`, `BR-24`). |
 | `GET /api/admin/classes` | `admin` | Menampilkan daftar kelas paralel yang dibuka (filter per `semester_id`) (`FR-09`). |
 | `POST /api/admin/classes` | `admin` | Membuka kelas paralel baru beserta validasi anti-bentrok jadwal dosen dan ruangan (`FR-09`, `FR-10`). |
 | `PUT /api/admin/classes/{classId}` | `admin` | Memperbarui kelas; menolak `quota < enrolled_count` dan menolak ubah jadwal/MK jika `enrolled_count > 0` (`FR-10`, `FR-11`). |
+| `DELETE /api/admin/classes/{classId}` | `admin` | Menghapus kelas hanya jika semesternya tidak aktif dan kelas belum memiliki peserta atau riwayat akademik (`FR-09`, `BR-24`). |
 | `GET /api/admin/classes/{classId}/participants` | `admin` | Monitoring daftar mahasiswa peserta kelas dari KRS Final (`FR-18`). |
 | `GET /api/admin/classes/{classId}/sessions` | `admin` | Monitoring daftar sesi pertemuan pada suatu kelas (`FR-24`). |
 | `GET /api/admin/sessions/{sessionId}/attendances` | `admin` | Monitoring rekapitulasi kehadiran peserta pada suatu pertemuan (`FR-24`). |
@@ -1556,12 +1568,12 @@ Tabel berikut memetakan setiap Kebutuhan Fungsional (`FR-01` s/d `FR-33`) ke Atu
 | **FR-01** | Autentikasi & Menu Peran | `BR-19` | `UC-00` | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | `AT-01`, `AT-06` |
 | **FR-02** | Otorisasi Peran & Kepemilikan | `BR-16` | `UC-00`..`UC-07` | Seluruh endpoint `/api/admin/*`, `/api/lecturer/*`, `/api/student/*` | `AT-03`, `AT-04` |
 | **FR-03** | Penonaktifan Akun & Pencabutan Sesi | `BR-19`, `BR-22` | `UC-00`, `UC-01` | `PUT /api/admin/students/{id}`, `PUT /api/admin/lecturers/{id}` | `AT-06` |
-| **FR-04** | Manajemen Data Mahasiswa | `BR-07`, `BR-19` | `UC-01` | `GET/POST/PUT /api/admin/students` | `AT-01`, `AT-06` |
-| **FR-05** | Manajemen Data Dosen | `BR-19` | `UC-01` | `GET/POST/PUT /api/admin/lecturers` | `AT-02` |
-| **FR-06** | Manajemen Mata Kuliah | `BR-01`, `BR-19` | `UC-01` | `GET/POST/PUT /api/admin/courses` | `AT-01`, `AT-02` |
-| **FR-07** | Manajemen Semester | `BR-02`, `BR-19` | `UC-01` | `GET/POST/PUT /api/admin/semesters` | `AT-01` |
+| **FR-04** | Manajemen Data Mahasiswa | `BR-07`, `BR-19`, `BR-24` | `UC-01` | `GET/POST/PUT/DELETE /api/admin/students` | `AT-01`, `AT-06` |
+| **FR-05** | Manajemen Data Dosen | `BR-19`, `BR-24` | `UC-01` | `GET/POST/PUT/DELETE /api/admin/lecturers` | `AT-02` |
+| **FR-06** | Manajemen Mata Kuliah | `BR-01`, `BR-19`, `BR-24` | `UC-01` | `GET/POST/PUT/DELETE /api/admin/courses` | `AT-01`, `AT-02` |
+| **FR-07** | Manajemen Semester | `BR-02`, `BR-19`, `BR-24` | `UC-01` | `GET/POST/PUT/DELETE /api/admin/semesters` | `AT-01` |
 | **FR-08** | Pengaturan Periode KRS | `BR-02`, `BR-17` | `UC-01` | `POST/PUT /api/admin/semesters` | `AT-01` |
-| **FR-09** | Pembukaan Kelas Paralel | `BR-01`, `BR-03` | `UC-01` | `GET/POST /api/admin/classes` | `AT-01`, `AT-02` |
+| **FR-09** | Pengelolaan Kelas Paralel | `BR-01`, `BR-03`, `BR-24` | `UC-01` | `GET/POST/PUT/DELETE /api/admin/classes` | `AT-01`, `AT-02` |
 | **FR-10** | Validasi Bentrok Dosen & Ruang | `BR-03` | `UC-01` | `POST/PUT /api/admin/classes` | `AT-01` |
 | **FR-11** | Proteksi Perubahan Kelas Aktif | `BR-18` | `UC-01` | `PUT /api/admin/classes/{classId}` | `AT-07` |
 | **FR-12** | Katalog Kelas pada Masa KRS | `BR-01`, `BR-02` | `UC-02` | `GET /api/student/classes`, `GET /api/student/semesters` | `AT-01` |

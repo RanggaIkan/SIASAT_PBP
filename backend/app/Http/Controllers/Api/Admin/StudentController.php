@@ -23,6 +23,7 @@ class StudentController extends Controller
         $isActive = $request->query('is_active');
 
         $students = Student::with('user:id,username,name,role,is_active')
+            ->withCount(['studyPlans', 'attendances', 'assignmentSubmissions'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('student_number', 'like', "%{$search}%")
@@ -58,5 +59,12 @@ class StudentController extends Controller
         $updated = $this->masterService->updateStudent($student, $request->validated(), (int) $request->user()->id);
 
         return ApiResponse::success($updated, 'Data mahasiswa berhasil diperbarui.');
+    }
+
+    public function destroy(int $studentId): JsonResponse
+    {
+        $this->masterService->deleteStudent(Student::findOrFail($studentId));
+
+        return ApiResponse::success(null, 'Data mahasiswa berhasil dihapus.');
     }
 }
