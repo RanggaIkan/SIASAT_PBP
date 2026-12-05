@@ -20,6 +20,8 @@ import AssignmentsPage from './pages/student/AssignmentsPage'
 import SchedulePage from './pages/student/SchedulePage'
 import AttendancePage from './pages/student/AttendancePage'
 import TranscriptPage from './pages/student/TranscriptPage'
+import StudentProfilePage from './pages/student/StudentProfilePage'
+import StudentChangePasswordPage from './pages/student/StudentChangePasswordPage'
 
 import LecturerClassesPage from './pages/lecturer/LecturerClassesPage'
 import LecturerAssignmentsPage from './pages/lecturer/LecturerAssignmentsPage'
@@ -152,6 +154,22 @@ export function App() {
               element={
                 <RoleShell role="student">
                   <TranscriptPage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/student/profile"
+              element={
+                <RoleShell role="student">
+                  <StudentProfilePage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/student/profile/password"
+              element={
+                <RoleShell role="student">
+                  <StudentChangePasswordPage />
                 </RoleShell>
               }
             />

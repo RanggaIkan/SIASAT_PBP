@@ -13,6 +13,7 @@ import {
   Presentation,
   ScrollText,
   Users,
+  UserRound,
   UserSquare,
   X,
 } from 'lucide-react'
@@ -130,6 +131,27 @@ export function Sidebar({ role, open, onClose, onLogout }) {
       </nav>
 
       <div className="border-t border-slate-100 p-3">
+        {role === 'student' && (
+          <NavLink
+            to="/student/profile"
+            onClick={onClose}
+            className={({ isActive }) =>
+              `mb-1 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 ${
+                isActive
+                  ? 'bg-[#EEF2FF] text-[#4338CA] font-semibold'
+                  : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B] font-medium'
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <UserRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="flex-1">Profil</span>
+                {isActive && <span className="h-1.5 w-1.5 rounded-full bg-[#4F46E5]" aria-hidden="true" />}
+              </>
+            )}
+          </NavLink>
+        )}
         <button
           type="button"
           onClick={onLogout}

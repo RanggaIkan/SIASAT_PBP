@@ -4,7 +4,7 @@
 
 | Informasi Dokumen | Keterangan |
 | :--- | :--- |
-| **Versi** | `2.6` — Baseline kebutuhan SIASAT, termasuk perubahan skema nilai setelah pengisian nilai dimulai. |
+| **Versi** | `2.8` — Profil mahasiswa dan penggantian kata sandi. |
 | **Tanggal** | 19 November 2026 |
 | **Status** | Final Production-Ready Baseline (Acuan Implementasi & Pengujian). |
 | **Platform** | Aplikasi Web (*Single Page Application* + *RESTful API*) |
@@ -29,6 +29,8 @@
 | **2.4** | 5 Desember 2026 | Dosen dapat memberi dan memperbarui nilai tugas (0–100) beserta umpan balik. Mahasiswa dapat melihat nilai dan umpan balik untuk pengumpulan miliknya. Perubahan link proyek menghapus penilaian sebelumnya agar dinilai ulang. |
 | **2.5** | 5 Desember 2026 | Tugas otomatis dipasangkan berurutan dengan komponen `Tugas 1`, `Tugas 2`, dan seterusnya yang tersedia; nilai tugas masuk ke komponen dan perhitungan berbobot. Bobot persen tetap diatur dosen. Komponen tanpa tugas tetap dapat dinilai manual, termasuk nilai praktik atau nilai dari Excel; skor manual yang sudah ada tidak ditimpa saat pemetaan awal. Penggantian link menghapus skor tugas dan skor komponen terkait selama nilai akhir belum dipublikasikan. |
 | **2.6** | 5 Desember 2026 | Dosen tetap dapat mengubah nama, bobot komponen, ambang nilai, dan menambah komponen setelah skor mulai diisi. Skor draft dihitung ulang saat skema disimpan. Komponen berisi skor tidak dapat dihapus; nilai akhir terpublikasi tetap dan dapat direvisi melalui alur revisi nilai. |
+| **2.7** | 5 Desember 2026 | Mahasiswa dapat mengubah email dan data rekening secara mandiri. Nomor rekening dienkripsi di database dan hanya tersedia melalui endpoint profil pemilik. NIK dan nomor KK tidak dikumpulkan. |
+| **2.8** | 5 Desember 2026 | Mahasiswa dapat mengganti kata sandi di halaman khusus dengan verifikasi kata sandi saat ini. |
 
 ---
 
@@ -268,7 +270,7 @@ Sistem memiliki tepat **tiga peran pengguna (`users.role`)**: **Admin Akademik (
 
 ## 4. Kebutuhan Fungsional
 
-Seluruh kebutuhan fungsional disusun berurutan dari `FR-01` hingga `FR-33` tanpa nomor yang terlewat, dilengkapi referensi silang ke Draf `v0.1`.
+Seluruh kebutuhan fungsional disusun berurutan dari `FR-01` hingga `FR-35` tanpa nomor yang terlewat, dilengkapi referensi silang ke Draf `v0.1`.
 
 | ID | Ref v0.1 | Fitur | Spesifikasi Kebutuhan Fungsional |
 | :--- | :---: | :--- | :--- |
@@ -305,6 +307,8 @@ Seluruh kebutuhan fungsional disusun berurutan dari `FR-01` hingga `FR-33` tanpa
 | **FR-31** | Tambahan Standar | Pencatatan & Pembacaan Audit Log | Sistem mencatat setiap peristiwa kritis ke tabel `audit_logs` dan menyediakan endpoint bagi Admin Akademik untuk menelusuri riwayat audit terbaru. |
 | **FR-32** | Tambahan Standar | Database Seeder (`InitialSeeder` & `DemoSeeder`) | Sistem menyediakan seeder Laravel via CLI yang bersifat *idempotent*, menyimpan password dengan *bcrypt*, dan menolak pembuatan data demo pada environment `production`. |
 | **FR-33** | Tambahan Tugas Rancang 2026 | Pengelolaan, Pengumpulan, dan Penilaian Tugas | Dosen dapat mengelola tugas pada kelas yang diampu dengan judul, deskripsi, tenggat tanggal dan jam di masa depan, serta pilihan komponen penilaian kelas. Jika dihubungkan, nilai tugas 0–100 menjadi nilai komponen tersebut dan dihitung memakai bobot persen yang diatur dosen di Penilaian Kelas. Komponen yang tidak dihubungkan tetap mendukung input manual dosen, termasuk nilai praktik dan nilai dari Excel. Mahasiswa dengan KRS Final dapat mengirim atau memperbarui link HTTPS Google Drive/Docs proyek sebelum tenggat. Dosen dapat membuka link pengumpulan, memberi atau memperbarui nilai dan umpan balik opsional. Mahasiswa dapat melihat hasil pengumpulannya sendiri. |
+| **FR-34** | Profil Mahasiswa | Data Kontak dan Rekening | Mahasiswa dapat melihat data akademik, mengubah email, serta mengisi atau menghapus nama bank, nama pemilik rekening, dan nomor rekening. Nomor rekening dienkripsi dan hanya dapat dibaca oleh pemilik profil. Sistem tidak meminta NIK atau nomor KK. |
+| **FR-35** | Profil Mahasiswa | Ganti Kata Sandi | Mahasiswa dapat mengganti kata sandi di halaman khusus dengan memasukkan kata sandi saat ini dan kata sandi baru minimal 8 karakter. |
 
 ---
 
@@ -428,11 +432,20 @@ Setiap eksekusi aksi berikut wajib menulis catatan ke tabel `audit_logs` di dala
 3. Mata kuliah hanya dapat dihapus jika belum dipakai kelas atau item KRS. Semester hanya dapat dihapus jika tidak aktif dan belum memiliki kelas atau KRS.
 4. Kelas paralel tidak dapat dihapus selama semesternya aktif atau jika memiliki peserta, KRS, pertemuan, tugas, komponen penilaian, atau skala nilai. Penghapusan data tanpa referensi dilakukan secara transaksional; kendala integritas database tetap menjadi perlindungan terakhir.
 
+### BR-25 — Privasi Profil Mahasiswa
+1. Mahasiswa hanya dapat membaca dan mengubah email serta data rekening milik profilnya sendiri.
+2. Nomor rekening disimpan terenkripsi dan hanya dikirim melalui endpoint profil mahasiswa pemiliknya; data tersebut tidak ditambahkan ke daftar peserta, monitoring admin, atau respons umum pengguna.
+3. Email dan data rekening bersifat opsional. NIK dan nomor KK tidak dikumpulkan.
+
+### BR-26 — Penggantian Kata Sandi Mahasiswa
+1. Penggantian kata sandi hanya dapat dilakukan oleh mahasiswa yang sedang login setelah kata sandi saat ini valid.
+2. Kata sandi baru minimal 8 karakter.
+
 ---
 
 ## 6. Kebutuhan Data dan Konsep Database
 
-Model data implementasi SIASAT terdiri atas **18 tabel aplikasi relasional** dalam konvensi bahasa Inggris Laravel (`snake_case` plural). Tabel pivot dan tabel pendukung Laravel tidak selalu memiliki Eloquent Model tersendiri:
+Model data implementasi SIASAT terdiri atas **19 tabel aplikasi relasional** dalam konvensi bahasa Inggris Laravel (`snake_case` plural). Tabel pivot dan tabel pendukung Laravel tidak selalu memiliki Eloquent Model tersendiri:
 
 | No | Nama Tabel SQL | Eloquent Model | Fungsi Utama |
 | :---: | :--- | :--- | :--- |
@@ -454,6 +467,7 @@ Model data implementasi SIASAT terdiri atas **18 tabel aplikasi relasional** dal
 | 16 | **`semester_available_classes`** | Pivot (`Semester` ↔ `CourseClass`) | Kelas paralel yang dibuka admin untuk dipilih pada KRS. |
 | 17 | **`assignments`** | `Assignment` | Tugas kelas beserta tenggat. |
 | 18 | **`assignment_submissions`** | `AssignmentSubmission` | Link proyek Drive, nilai tugas, umpan balik, dan waktu penilaian mahasiswa. |
+| 19 | **`student_profiles`** | `StudentProfile` | Email dan rekening opsional milik mahasiswa; nomor rekening disimpan terenkripsi. |
 
 *(Catatan: Laravel juga menyertakan tabel bawaan `personal_access_tokens` milik Laravel Sanctum untuk manajemen token autentikasi API).*
 
@@ -480,6 +494,7 @@ erDiagram
     lecturers ||--o{ course_classes : "1:N lecturer_id"
     semesters ||--o{ study_plans : "1:N semester_id"
     students ||--o{ study_plans : "1:N student_id"
+    students ||--o| student_profiles : "0..1:1 student_id"
     study_plans ||--o{ study_plan_items : "1:N study_plan_id"
     course_classes ||--o{ study_plan_items : "1:N course_class_id"
     courses ||--o{ study_plan_items : "1:N course_id"
@@ -511,6 +526,14 @@ erDiagram
         string study_program
         smallint cohort_year
         tinyint max_credits "default 24"
+    }
+    student_profiles {
+        bigint id PK
+        bigint student_id FK, UK
+        string email "nullable"
+        string bank_name "nullable"
+        string bank_account_name "nullable"
+        text bank_account_number "encrypted, nullable"
     }
     lecturers {
         bigint id PK
@@ -646,7 +669,7 @@ erDiagram
     }
 ```
 
-### 6.3 Data Dictionary (18 Tabel Aplikasi)
+### 6.3 Data Dictionary (19 Tabel Aplikasi)
 
 #### 6.3.1 `users` (Model: `User`)
 Fungsi: Menyimpan akun autentikasi seluruh pengguna sistem.
@@ -886,12 +909,25 @@ Fungsi: Menyimpan link proyek Drive dari mahasiswa untuk setiap tugas.
 | `graded_at` | `TIMESTAMP` | — | Tidak | Waktu penilaian terakhir. |
 | `created_at`, `updated_at` | `TIMESTAMP` | — | Ya | Waktu kirim dan pembaruan link. |
 
+#### 6.3.19 `student_profiles` (Model: `StudentProfile`)
+Fungsi: Menyimpan email kontak dan data rekening opsional milik mahasiswa.
+
+| Field | Tipe SQL / Migration Laravel | Kunci | Wajib | Keterangan / Aturan |
+| :--- | :--- | :--- | :---: | :--- |
+| `student_id` | `BIGINT UNSIGNED` | FK, Unique | Ya | Referensi ke pemilik profil; `ON DELETE CASCADE`. |
+| `email` | `VARCHAR(254)` | — | Tidak | Email kontak mahasiswa. |
+| `bank_name` | `VARCHAR(80)` | — | Tidak | Nama bank; diisi bersama nama pemilik dan nomor rekening. |
+| `bank_account_name` | `VARCHAR(120)` | — | Tidak | Nama pemilik rekening. |
+| `bank_account_number` | `TEXT` | — | Tidak | Nomor rekening yang dienkripsi sebelum disimpan. |
+| `created_at`, `updated_at` | `TIMESTAMP` | — | Ya | Waktu pembuatan dan perubahan profil. |
+
 ### 6.4 Relasi Antartabel dan Kebijakan Referensial (`ON DELETE`)
 
 | Tabel Asal (Parent) | Tabel Tujuan (Child) | Kardinalitas | Foreign Key | Kebijakan `ON DELETE` |
 | :--- | :--- | :---: | :--- | :--- |
 | `users` | `students` | `1 : 1` | `students.user_id` | `RESTRICT` |
 | `users` | `lecturers` | `1 : 1` | `lecturers.user_id` | `RESTRICT` |
+| `students` | `student_profiles` | `1 : 0..1` | `student_profiles.student_id` | `CASCADE` |
 | `semesters` | `course_classes` | `1 : N` | `course_classes.semester_id` | `RESTRICT` |
 | `courses` | `course_classes` | `1 : N` | `course_classes.course_id` | `RESTRICT` |
 | `lecturers` | `course_classes` | `1 : N` | `course_classes.lecturer_id` | `RESTRICT` |
@@ -1454,6 +1490,9 @@ Seluruh endpoint menggunakan prefix `/api` dan mengembalikan format JSON. Selain
 #### 3. Modul Mahasiswa (`/api/student`)
 | Method & URI Endpoint | Role | Fungsi Utama & Aturan Validasi |
 | :--- | :---: | :--- |
+| `GET /api/student/profile` | `student` | Menampilkan data akademik, email, dan rekening milik mahasiswa yang sedang login (`FR-34`, `BR-25`). |
+| `PUT /api/student/profile` | `student` | Memperbarui email dan data rekening milik sendiri; nomor rekening divalidasi dan dienkripsi saat disimpan (`FR-34`, `BR-25`). |
+| `PUT /api/student/profile/password` | `student` | Mengganti kata sandi setelah memverifikasi kata sandi saat ini (`FR-35`, `BR-26`). |
 | `GET /api/student/assignments` | `student` | Menampilkan tugas dari kelas KRS Final beserta link, nilai, dan umpan balik hanya untuk pengumpulan mahasiswa tersebut (`FR-33`, `BR-23`). |
 | `PUT /api/student/assignments/{assignmentId}/submission` | `student` | Mengirim atau memperbarui link proyek Google Drive sendiri sebelum tenggat; memverifikasi peserta KRS Final (`FR-33`, `BR-23`). |
 | `GET /api/student/semesters` | `student` | Menampilkan daftar semester untuk filter KHS dan informasi periode KRS aktif (`FR-12`, `FR-30`). |
@@ -1584,7 +1623,7 @@ Seluruh respons REST API Laravel wajib menggunakan struktur *JSON Envelope* yang
 
 ## Lampiran C — Requirements Traceability Matrix (RTM)
 
-Tabel berikut memetakan setiap Kebutuhan Fungsional (`FR-01` s/d `FR-33`) ke Aturan Bisnis (`BR`), Use Case (`UC`), Endpoint REST API Laravel, dan Kode Skenario Uji Penerimaan (`AT`).
+Tabel berikut memetakan setiap Kebutuhan Fungsional (`FR-01` s/d `FR-34`) ke Aturan Bisnis (`BR`), Use Case (`UC`), Endpoint REST API Laravel, dan Kode Skenario Uji Penerimaan (`AT`).
 
 | ID FR | Nama Kebutuhan | Aturan Bisnis (`BR`) | Use Case (`UC`) | Endpoint REST API Terkait | Skenario Uji (`AT`) |
 | :--- | :--- | :---: | :---: | :--- | :---: |
@@ -1621,6 +1660,8 @@ Tabel berikut memetakan setiap Kebutuhan Fungsional (`FR-01` s/d `FR-33`) ke Atu
 | **FR-31** | Pencatatan & Pembacaan Audit Log | `BR-22` | `UC-01`..`UC-06` | `GET /api/admin/audit-logs` | `AT-08`, `AT-09` |
 | **FR-32** | Database Seeder (`Initial` & `Demo`) | `BR-02`, `BR-19` | `UC-00`..`UC-07` | CLI Artisan `php artisan db:seed` | `AT-01`..`AT-09` |
 | **FR-33** | Pengelolaan, Pengumpulan, dan Penilaian Tugas | `BR-23` | `UC-08` | `GET /api/lecturer/classes/{classId}/assignments`, `POST /api/lecturer/classes/{classId}/assignments`, `PUT/DELETE /api/lecturer/assignments/{assignmentId}`, `PUT /api/lecturer/assignment-submissions/{submissionId}/grade`, `GET /api/student/assignments`, `PUT /api/student/assignments/{assignmentId}/submission` | `AT-10` |
+| **FR-34** | Profil Mahasiswa | `BR-25` | — | `GET/PUT /api/student/profile` | — |
+| **FR-35** | Ganti Kata Sandi Mahasiswa | `BR-26` | — | `PUT /api/student/profile/password` | — |
 
 ---
 

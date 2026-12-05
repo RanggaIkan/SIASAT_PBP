@@ -17,6 +17,8 @@ use App\Http\Controllers\Api\Student\CatalogController;
 use App\Http\Controllers\Api\Student\ScheduleController;
 use App\Http\Controllers\Api\Student\StudentSessionAttendanceController;
 use App\Http\Controllers\Api\Student\StudentProfilePhotoController;
+use App\Http\Controllers\Api\Student\StudentProfileController;
+use App\Http\Controllers\Api\Student\StudentPasswordController;
 use App\Http\Controllers\Api\Student\StudentTranscriptController;
 use App\Http\Controllers\Api\Student\StudyPlanController;
 use App\Http\Controllers\Api\Student\AssignmentController as StudentAssignmentController;
@@ -85,6 +87,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     Route::prefix('student')->middleware('role:student')->group(function () {
+        Route::get('/profile', [StudentProfileController::class, 'show']);
+        Route::put('/profile', [StudentProfileController::class, 'update']);
+        Route::put('/profile/password', [StudentPasswordController::class, 'update']);
         Route::post('/profile/photo', [StudentProfilePhotoController::class, 'store']);
         Route::get('/assignments', [StudentAssignmentController::class, 'index']);
         Route::put('/assignments/{assignmentId}/submission', [StudentAssignmentController::class, 'submit']);
