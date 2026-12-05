@@ -4,7 +4,7 @@
 
 | Informasi Dokumen | Keterangan |
 | :--- | :--- |
-| **Versi** | `2.4` — Baseline kebutuhan SIASAT, termasuk penghapusan aman data master dan penilaian tugas mahasiswa. |
+| **Versi** | `2.5` — Baseline kebutuhan SIASAT, termasuk sinkronisasi nilai tugas ke komponen nilai berbobot. |
 | **Tanggal** | 19 November 2026 |
 | **Status** | Final Production-Ready Baseline (Acuan Implementasi & Pengujian). |
 | **Platform** | Aplikasi Web (*Single Page Application* + *RESTful API*) |
@@ -27,6 +27,7 @@
 | **2.2** | 4 Desember 2026 | Tugas memakai tenggat tanggal dan jam WIB yang harus di masa depan. Mahasiswa mengirim link Drive proyek; dosen melihat pengumpulan per mahasiswa. Penambahan tabel `assignment_submissions` dan endpoint pengiriman link. |
 | **2.3** | 4 Desember 2026 | Penambahan operasi hapus data master akademik dengan konfirmasi dan validasi referensi; semester aktif, kelas pada semester aktif/berriwayat, serta mata kuliah yang dipakai kelas atau KRS dilindungi dari penghapusan. |
 | **2.4** | 5 Desember 2026 | Dosen dapat memberi dan memperbarui nilai tugas (0–100) beserta umpan balik. Mahasiswa dapat melihat nilai dan umpan balik untuk pengumpulan miliknya. Perubahan link proyek menghapus penilaian sebelumnya agar dinilai ulang. |
+| **2.5** | 5 Desember 2026 | Tugas otomatis dipasangkan berurutan dengan komponen `Tugas 1`, `Tugas 2`, dan seterusnya yang tersedia; nilai tugas masuk ke komponen dan perhitungan berbobot. Bobot persen tetap diatur dosen. Komponen tanpa tugas tetap dapat dinilai manual, termasuk nilai praktik atau nilai dari Excel; skor manual yang sudah ada tidak ditimpa saat pemetaan awal. Penggantian link menghapus skor tugas dan skor komponen terkait selama nilai akhir belum dipublikasikan. |
 
 ---
 
@@ -302,7 +303,7 @@ Seluruh kebutuhan fungsional disusun berurutan dari `FR-01` hingga `FR-33` tanpa
 | **FR-30** | `FR-12` | Penampilan KHS & Daftar Semester | Mahasiswa (dan Admin untuk monitoring) dapat memilih semester untuk melihat Kartu Hasil Studi (KHS). KHS hanya menampilkan nilai mata kuliah yang telah berstatus `is_published = true` beserta perhitungan IPS semester. |
 | **FR-31** | Tambahan Standar | Pencatatan & Pembacaan Audit Log | Sistem mencatat setiap peristiwa kritis ke tabel `audit_logs` dan menyediakan endpoint bagi Admin Akademik untuk menelusuri riwayat audit terbaru. |
 | **FR-32** | Tambahan Standar | Database Seeder (`InitialSeeder` & `DemoSeeder`) | Sistem menyediakan seeder Laravel via CLI yang bersifat *idempotent*, menyimpan password dengan *bcrypt*, dan menolak pembuatan data demo pada environment `production`. |
-| **FR-33** | Tambahan Tugas Rancang 2026 | Pengelolaan, Pengumpulan, dan Penilaian Tugas | Dosen dapat mengelola tugas pada kelas yang diampu dengan judul, deskripsi, serta tenggat tanggal dan jam di masa depan. Mahasiswa dengan KRS Final dapat mengirim atau memperbarui link HTTPS Google Drive/Docs proyek sebelum tenggat. Dosen dapat membuka link pengumpulan setiap mahasiswa, memberi atau memperbarui nilai 0–100 dan umpan balik opsional. Mahasiswa dapat melihat nilai serta umpan balik untuk pengumpulannya sendiri. |
+| **FR-33** | Tambahan Tugas Rancang 2026 | Pengelolaan, Pengumpulan, dan Penilaian Tugas | Dosen dapat mengelola tugas pada kelas yang diampu dengan judul, deskripsi, tenggat tanggal dan jam di masa depan, serta pilihan komponen penilaian kelas. Jika dihubungkan, nilai tugas 0–100 menjadi nilai komponen tersebut dan dihitung memakai bobot persen yang diatur dosen di Penilaian Kelas. Komponen yang tidak dihubungkan tetap mendukung input manual dosen, termasuk nilai praktik dan nilai dari Excel. Mahasiswa dengan KRS Final dapat mengirim atau memperbarui link HTTPS Google Drive/Docs proyek sebelum tenggat. Dosen dapat membuka link pengumpulan, memberi atau memperbarui nilai dan umpan balik opsional. Mahasiswa dapat melihat hasil pengumpulannya sendiri. |
 
 ---
 
@@ -415,6 +416,9 @@ Setiap eksekusi aksi berikut wajib menulis catatan ke tabel `audit_logs` di dala
 4. Dosen pengampu dapat melihat nama peserta dan link proyek yang dikirim untuk setiap tugas di kelasnya.
 5. Dosen pengampu kelas dapat memberi atau memperbarui nilai numerik `0–100` dan umpan balik opsional untuk setiap pengumpulan. Mahasiswa hanya menerima nilai dan umpan balik untuk pengumpulannya sendiri.
 6. Jika mahasiswa mengganti link proyek sebelum tenggat, nilai dan umpan balik sebelumnya dikosongkan dan pengumpulan kembali menunggu penilaian.
+7. Tugas boleh dihubungkan ke maksimal satu komponen penilaian pada kelas yang sama; satu komponen hanya boleh menerima nilai dari satu tugas. Saat skema disimpan, tugas yang belum terhubung dipasangkan berurutan ke komponen bernama `Tugas 1`, `Tugas 2`, dan seterusnya yang tersedia. Komponen dan bobotnya tetap diatur pada Penilaian Kelas, dan jumlah seluruh bobot harus tepat `100%`.
+8. Nilai tugas yang terhubung disinkronkan ke `assessment_scores` dan ikut perhitungan nilai akhir berbobot. Pemetaan awal mengisi komponen kosong dan mempertahankan nilai manual yang sudah ada. Nilai komponen yang tidak terhubung tetap dapat dimasukkan atau direvisi manual pada Penilaian Kelas.
+9. Komponen yang telah berisi nilai manual tidak dapat dihubungkan ke tugas agar nilai yang sudah ada tidak tertimpa. Penggantian link pada tugas yang terhubung menghapus skor tugas dan skor komponennya selama nilai akhir belum dipublikasikan; penggantian ditolak jika nilai akhir sudah dipublikasikan.
 
 ### BR-24 — Penghapusan Aman Data Master Akademik
 1. Operasi hapus data master harus menampilkan konfirmasi di antarmuka dan tetap divalidasi di backend. Jika data masih dipakai, backend menolak dengan `409 Conflict` dan kode `MASTER_RECORD_IN_USE`.
@@ -482,6 +486,7 @@ erDiagram
     students ||--o{ attendances : "1:N student_id"
     study_plan_items ||--o| grades : "1:1 study_plan_item_id"
     course_classes ||--o{ assessment_components : "1:N course_class_id"
+    assessment_components o|--o| assignments : "optional 1:1 assessment_component_id"
     course_classes ||--o{ grade_scale_ranges : "1:N course_class_id"
     assessment_components ||--o{ assessment_scores : "1:N component_id"
     study_plan_items ||--o{ assessment_scores : "1:N plan_item_id"
@@ -622,6 +627,7 @@ erDiagram
     assignments {
         bigint id PK
         bigint course_class_id FK
+        bigint assessment_component_id FK, UK, nullable
         string title
         text description
         datetime due_at
@@ -858,6 +864,7 @@ Fungsi: Menyimpan instruksi tugas kelas dan tenggat pengumpulan.
 | Field | Tipe SQL / Migration Laravel | Kunci | Wajib | Keterangan / Aturan |
 | :--- | :--- | :--- | :---: | :--- |
 | `course_class_id` | `BIGINT UNSIGNED` | FK | Ya | Referensi kelas; penghapusan kelas ditolak jika masih memiliki tugas. |
+| `assessment_component_id` | `BIGINT UNSIGNED` | FK, unik, nullable | Tidak | Komponen nilai kelas yang menerima skor tugas. Satu komponen maksimal terhubung ke satu tugas; `ON DELETE RESTRICT`. `null` berarti tugas dinilai manual melalui Penilaian Kelas atau tidak masuk ke komponen berbobot. |
 | `title` | `VARCHAR(180)` | — | Ya | Judul tugas. |
 | `description` | `TEXT` | — | Tidak | Deskripsi dan instruksi tugas. |
 | `due_at` | `DATETIME` | Index bersama kelas | Ya | Tenggat pengumpulan, disimpan dalam UTC dan ditampilkan dalam WIB. |
@@ -901,6 +908,7 @@ Fungsi: Menyimpan link proyek Drive dari mahasiswa untuk setiap tugas.
 | `study_plan_items` | `assessment_scores` | `1 : N` | `assessment_scores.study_plan_item_id` | `CASCADE` |
 | `course_classes` | `grade_scale_ranges` | `1 : N` | `grade_scale_ranges.course_class_id` | `CASCADE` |
 | `course_classes` | `assignments` | `1 : N` | `assignments.course_class_id` | `RESTRICT` |
+| `assessment_components` | `assignments` | `1 : 0..1` | `assignments.assessment_component_id` | `RESTRICT` |
 | `assignments` | `assignment_submissions` | `1 : N` | `assignment_submissions.assignment_id` | `CASCADE` |
 | `students` | `assignment_submissions` | `1 : N` | `assignment_submissions.student_id` | `CASCADE` |
 | `users` | `assignment_submissions` | `1 : N` | `assignment_submissions.graded_by` | `SET NULL` |
@@ -1224,7 +1232,7 @@ flowchart LR
 | :--- | :--- |
 | **Aktor** | Dosen pengampu (`lecturer`), Mahasiswa peserta (`student`) |
 | **Prasyarat** | Dosen mengampu kelas terkait. Mahasiswa memiliki KRS Final pada kelas terkait untuk melihat tugas. |
-| **Alur Utama Dosen** | 1. Dosen membuka menu **Tugas**, lalu memilih kelas yang diampu.<br>2. Dosen membuat atau mengubah tugas dengan judul, deskripsi, tanggal, dan jam tenggat WIB yang akan datang.<br>3. Dosen melihat daftar mahasiswa dan membuka link proyek yang sudah dikirim.<br>4. Dosen dapat menghapus tugas pada kelas yang sama. |
+| **Alur Utama Dosen** | 1. Dosen membuka menu **Tugas**, lalu memilih kelas yang diampu.<br>2. Dosen membuat atau mengubah tugas dengan judul, deskripsi, tanggal dan jam tenggat WIB, lalu dapat memilih komponen nilai kelas yang akan menerima skor tugas.<br>3. Bobot persen komponen tetap dosen atur di **Penilaian Kelas** dengan total tepat 100%; komponen tanpa tugas tetap dapat diisi manual.<br>4. Dosen melihat daftar mahasiswa, membuka link proyek, dan memberi atau memperbarui nilai serta umpan balik. Nilai tugas yang terhubung tersinkron ke komponen dan perhitungan berbobot.<br>5. Dosen dapat menghapus tugas pada kelas yang sama. |
 | **Alur Utama Mahasiswa** | 1. Mahasiswa membuka menu **Tugas**.<br>2. Backend menampilkan tugas hanya dari kelas yang tercantum pada KRS Final mahasiswa.<br>3. Mahasiswa mengirim atau memperbarui link HTTPS Google Drive/Docs proyeknya sebelum tenggat. |
 | **Alur Alternatif** | - **Dosen bukan pengampu kelas**: backend menolak operasi tugas dengan `403 Forbidden`.<br>- **Mahasiswa bukan peserta KRS Final atau tenggat sudah lewat**: pengiriman ditolak.<br>- **Tenggat lampau atau tautan bukan HTTPS Google Drive/Docs**: backend menolak input dengan `422 Unprocessable Entity`. |
 | **Hasil** | Tugas tersedia untuk peserta KRS Final dan dosen pengampu dapat membuka link proyek yang dikirim tiap mahasiswa. |
@@ -1334,7 +1342,7 @@ flowchart TD
 | **AT-07** | **Penolakan Penurunan Kuota di Bawah `enrolled_count` & Perubahan Jadwal Kelas Aktif**<br>(`FR-11`, `BR-18`) | 1. Pastikan kelas *Basis Data A* memiliki `enrolled_count = 15` dan `quota = 30`.<br>2. Sebagai Admin, kirim `PUT /api/admin/classes/{id}` dengan `quota = 10`.<br>3. Kirim `PUT /api/admin/classes/{id}` dengan mengubah `day_of_week` dari `Monday` ke `Wednesday`. | - Kedua request ditolak oleh backend dengan kode HTTP `409 Conflict`.<br>- Data `quota` dan jadwal kelas di database tetap utuh. |
 | **AT-08** | **Validasi Konflik Input Nilai, Kelengkapan Publikasi & Revisi Teraudit**<br>(`FR-27`–`FR-29`, `BR-13`, `BR-14`) | 1. Dosen mengirim input nilai `score = 90.00` (setara `A`) disertai `grade_letter = "C"`.<br>2. Pada kelas dengan 10 peserta, dosen baru mengisi nilai 9 peserta (1 peserta belum dinilai), lalu menekan **Publikasikan Nilai Kelas**.<br>3. Lengkapi nilai ke-10 peserta, publikasikan kelas, lalu ubah nilai salah satu peserta tanpa `revision_reason` dan dengan `revision_reason`. | - Pada langkah 1, sistem menetapkan `grade_letter = "A"` dan `grade_point = 4.00` mengikuti `score = 90.00` sebagai sumber kebenaran utama.<br>- Pada langkah 2, publikasi ditolak dengan `422 Unprocessable Entity` dan mencantumkan 1 mahasiswa yang belum dinilai.<br>- Pada langkah 3, revisi tanpa alasan ditolak (`422`), sedangkan revisi dengan alasan berhasil dan tercatat di `audit_logs`. |
 | **AT-09** | **Syarat Hapus Pertemuan & Pembukaan Ulang Presensi**<br>(`FR-21`, `FR-22`, `BR-10`, `BR-20`) | 1. Dosen membuat Pertemuan 1 (`not_opened`), lalu mengubahnya menjadi `open` dan `closed`.<br>2. Dosen mencoba menghapus (`DELETE`) Pertemuan 1.<br>3. Dosen membuka ulang (`PATCH` status ke `open` dengan `reason`) Pertemuan 1. | - Penghapusan Pertemuan 1 yang sudah `closed` ditolak dengan `409 Conflict`.<br>- Pembukaan ulang berhasil mengubah status ke `open`, mempertahankan data `attendances` yang sudah ada, dan menambah 1 baris di `audit_logs`. |
-| **AT-10** | **Pengelolaan, Pengumpulan, dan Penilaian Tugas**<br>(`FR-33`, `BR-23`) | 1. Dosen membuat tugas dengan tenggat masa depan, lalu mencoba tanggal lampau.<br>2. Mahasiswa peserta mengirim link Drive proyek; mahasiswa nonpeserta mencoba mengirim link.<br>3. Dosen membuka pengumpulan, memberi nilai dan umpan balik; mahasiswa memeriksa hasilnya.<br>4. Mahasiswa mengubah link proyek sebelum tenggat; dosen mencoba nilai di luar rentang 0–100.<br>5. Mahasiswa mencoba mengirim link setelah tenggat dan URL non-Google. | - Tenggat lampau ditolak; tugas tampil dengan tanggal dan jam WIB.<br>- Link peserta tersimpan dan dapat dibuka dosen pengampu; nonpeserta ditolak.<br>- Nilai dan umpan balik tampil pada pengumpulan mahasiswa yang bersangkutan saja.<br>- Perubahan link menghapus nilai lama; nilai di luar rentang ditolak.<br>- Pengiriman setelah tenggat dan URL non-Google ditolak `422`. |
+| **AT-10** | **Pengelolaan, Pengumpulan, dan Penilaian Tugas**<br>(`FR-33`, `BR-23`) | 1. Dosen mengatur komponen dan bobot total 100%, lalu membuat tugas yang dihubungkan ke satu komponen.<br>2. Dosen membuat tugas lain tanpa komponen untuk tetap mengisi nilainya manual di Penilaian Kelas.<br>3. Mahasiswa peserta mengirim link Drive; dosen menilai tugas terhubung; mahasiswa memeriksa hasilnya.<br>4. Mahasiswa mengganti link sebelum tenggat; dosen mencoba nilai di luar rentang 0–100.<br>5. Mahasiswa mencoba mengirim link setelah tenggat dan URL non-Google. | - Bobot komponen tetap dapat diatur dan jumlah selain 100% ditolak.<br>- Satu komponen hanya dapat dipakai oleh satu tugas; komponen manual tidak perlu dihubungkan.<br>- Nilai tugas terhubung masuk ke komponen dan perhitungan akhir berbobot; nilai dan umpan balik tampil hanya kepada mahasiswa terkait.<br>- Perubahan link menghapus nilai tugas serta nilai komponen terkait selama nilai akhir belum dipublikasikan; nilai di luar rentang ditolak.<br>- Pengiriman setelah tenggat dan URL non-Google ditolak `422`. |
 
 ---
 
@@ -1462,10 +1470,10 @@ Seluruh endpoint menggunakan prefix `/api` dan mengembalikan format JSON. Selain
 | `GET /api/lecturer/classes` | `lecturer` | Menampilkan daftar kelas paralel yang diampu oleh dosen yang sedang login (`FR-18`). |
 | `GET /api/lecturer/classes/{classId}/participants` | `lecturer` | Menampilkan daftar mahasiswa peserta kelas dari KRS Final; memverifikasi kepemilikan kelas (`FR-18`, `NFR-01`). |
 | `GET /api/lecturer/classes/{classId}/assignments` | `lecturer` | Menampilkan tugas kelas yang diampu (`FR-33`, `BR-23`). |
-| `POST /api/lecturer/classes/{classId}/assignments` | `lecturer` | Membuat tugas berisi judul, deskripsi, tanggal dan jam tenggat di masa depan; memverifikasi kepemilikan kelas (`FR-33`, `BR-23`). |
-| `PUT /api/lecturer/assignments/{assignmentId}` | `lecturer` | Memperbarui tugas hanya jika dosen mengampu kelas tugas tersebut (`FR-33`, `BR-23`). |
+| `POST /api/lecturer/classes/{classId}/assignments` | `lecturer` | Membuat tugas berisi judul, deskripsi, tanggal dan jam tenggat di masa depan; menerima komponen nilai opsional yang belum terpakai dan belum berisi nilai manual (`FR-33`, `BR-23`). |
+| `PUT /api/lecturer/assignments/{assignmentId}` | `lecturer` | Memperbarui tugas hanya jika dosen mengampu kelasnya; komponen tidak dapat diganti setelah tugas memiliki nilai (`FR-33`, `BR-23`). |
+| `PUT /api/lecturer/assignment-submissions/{submissionId}/grade` | `lecturer` | Memberi atau memperbarui nilai tugas dan umpan balik opsional; jika tugas terhubung, menyinkronkan skor ke komponen penilaian dan menolak perubahan bila nilai akhir sudah dipublikasikan (`FR-33`, `BR-23`). |
 | `DELETE /api/lecturer/assignments/{assignmentId}` | `lecturer` | Menghapus tugas hanya jika dosen mengampu kelas tugas tersebut (`FR-33`, `BR-23`). |
-| `PUT /api/lecturer/assignment-submissions/{submissionId}/grade` | `lecturer` | Memberi atau memperbarui nilai 0–100 dan umpan balik pengumpulan hanya jika dosen mengampu kelas terkait (`FR-33`, `BR-23`). |
 | `GET /api/lecturer/classes/{classId}/sessions` | `lecturer` | Menampilkan daftar seluruh sesi pertemuan pada kelas yang diampu (`FR-19`, `NFR-01`). |
 | `POST /api/lecturer/classes/{classId}/sessions` | `lecturer` | Membuat pertemuan baru dengan `session_number` urut otomatis per kelas dan status awal `not_opened` (`FR-19`, `FR-20`). |
 | `PUT /api/lecturer/sessions/{sessionId}` | `lecturer` | Memperbarui `session_date` dan `topic` pertemuan pada kelas yang diampu (`FR-21`). |

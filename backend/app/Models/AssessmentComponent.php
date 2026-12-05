@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class AssessmentComponent extends Model
 {
@@ -26,5 +27,10 @@ class AssessmentComponent extends Model
     public function scores(): HasMany
     {
         return $this->hasMany(AssessmentScore::class);
+    }
+
+    public function assignment(): HasOne
+    {
+        return $this->hasOne(Assignment::class);
     }
 }

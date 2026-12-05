@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\Assignment;
+use App\Models\AssignmentSubmission;
 use App\Models\AssessmentComponent;
 use App\Models\AssessmentScore;
 use App\Models\CourseClass;
@@ -76,6 +78,7 @@ class GradeTranscriptService
 
         $storedComponents = AssessmentComponent::query()
             ->where('course_class_id', $courseClass->id)
+            ->with('assignment:id,assessment_component_id,title')
             ->orderBy('position')
             ->get();
         $componentsConfigured = $storedComponents->isNotEmpty();
@@ -85,9 +88,13 @@ class GradeTranscriptService
                 'name' => $component->name,
                 'weight' => (float) $component->weight,
                 'position' => (int) $component->position,
+                'assignment_id' => $component->assignment?->id,
+                'assignment_title' => $component->assignment?->title,
             ])->all()
             : array_map(fn (array $component, int $position) => [
                 'id' => null,
+                'assignment_id' => null,
+                'assignment_title' => null,
                 ...$component,
                 'position' => $position,
             ], self::DEFAULT_COMPONENTS, array_keys(self::DEFAULT_COMPONENTS));
@@ -105,6 +112,10 @@ class GradeTranscriptService
             : self::DEFAULT_GRADE_SCALE;
 
         $componentIds = $storedComponents->pluck('id')->all();
+        $linkedAssignmentIds = $storedComponents->map(fn (AssessmentComponent $component) => $component->assignment?->id)->filter()->values();
+        $assignmentSubmissions = $linkedAssignmentIds->isNotEmpty()
+            ? AssignmentSubmission::query()->whereIn('assignment_id', $linkedAssignmentIds)->get()->groupBy('assignment_id')
+            : collect();
         $setupLocked = $componentIds !== [] && AssessmentScore::query()
             ->whereIn('assessment_component_id', $componentIds)
             ->exists();
@@ -121,16 +132,25 @@ class GradeTranscriptService
             fn (StudyPlanItem $item) => $item->grade !== null && $item->grade->is_published
         );
 
-        $participants = $items->map(function (StudyPlanItem $item) use ($components, $componentsConfigured, $gradingScale) {
+        $participants = $items->map(function (StudyPlanItem $item) use ($components, $componentsConfigured, $gradingScale, $assignmentSubmissions) {
             $student = $item->studyPlan->student;
             $grade = $item->grade;
             $scoreMap = $item->assessmentScores->keyBy('assessment_component_id');
-            $assessmentScores = array_map(function (array $component) use ($scoreMap) {
+            $assessmentScores = array_map(function (array $component) use ($scoreMap, $assignmentSubmissions, $item) {
                 $score = $component['id'] !== null ? $scoreMap->get($component['id']) : null;
+                $assignmentScore = $component['assignment_id'] !== null
+                    ? collect($assignmentSubmissions->get($component['assignment_id'], []))
+                        ->first(fn (AssignmentSubmission $submission) => (int) $submission->student_id === (int) $item->studyPlan->student_id && $submission->score !== null)
+                    : null;
+                $isSynced = $assignmentScore !== null
+                    && $score !== null
+                    && (float) $score->score === (float) $assignmentScore->score;
 
                 return [
                     'assessment_component_id' => $component['id'],
                     'score' => $score ? round((float) $score->score, 2) : null,
+                    'synced_from_assignment' => $isSynced,
+                    'source_assignment_title' => $component['assignment_title'],
                 ];
             }, $components);
             $complete = $componentsConfigured && collect($assessmentScores)->every(fn (array $score) => $score['score'] !== null);
@@ -185,9 +205,20 @@ class GradeTranscriptService
 
         DB::transaction(function () use ($user, $courseClass, $setup) {
             CourseClass::query()->whereKey($courseClass->id)->lockForUpdate()->firstOrFail();
-            $componentIds = AssessmentComponent::query()
+            $existingComponents = AssessmentComponent::query()
                 ->where('course_class_id', $courseClass->id)
-                ->pluck('id');
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            $componentIds = $existingComponents->keys();
+            $submittedIds = collect($setup['assessment_components'])
+                ->pluck('id')
+                ->filter(fn ($id) => $id !== null && $id !== '')
+                ->map(fn ($id) => (int) $id);
+
+            if ($submittedIds->duplicates()->isNotEmpty() || $submittedIds->contains(fn (int $id) => ! $existingComponents->has($id))) {
+                $this->abortError('VALIDATION_ERROR', 'Daftar komponen berisi ID yang tidak valid.', 422);
+            }
 
             if ($componentIds->isNotEmpty() && AssessmentScore::query()->whereIn('assessment_component_id', $componentIds)->exists()) {
                 $this->abortError(
@@ -197,17 +228,42 @@ class GradeTranscriptService
                 );
             }
 
-            AssessmentComponent::query()->where('course_class_id', $courseClass->id)->delete();
+            $removedLinkedComponent = Assignment::query()
+                ->whereIn('assessment_component_id', $componentIds->diff($submittedIds))
+                ->exists();
+            if ($removedLinkedComponent) {
+                $this->abortError('ASSESSMENT_COMPONENT_IN_USE', 'Komponen yang terhubung ke tugas tidak dapat dihapus. Lepaskan tugas dari komponen tersebut terlebih dahulu.', 409);
+            }
+
+            if ($componentIds->isNotEmpty()) {
+                AssessmentComponent::query()
+                    ->where('course_class_id', $courseClass->id)
+                    ->update(['position' => DB::raw('position + 100')]);
+            }
+            AssessmentComponent::query()
+                ->where('course_class_id', $courseClass->id)
+                ->whereNotIn('id', $submittedIds->all())
+                ->delete();
             GradeScaleRange::query()->where('course_class_id', $courseClass->id)->delete();
 
             foreach (array_values($setup['assessment_components']) as $position => $component) {
-                AssessmentComponent::query()->create([
-                    'course_class_id' => $courseClass->id,
+                $values = [
                     'name' => trim($component['name']),
                     'weight' => round((float) $component['weight'], 2),
                     'position' => $position,
-                ]);
+                ];
+                $componentId = (int) ($component['id'] ?? 0);
+                if ($componentId > 0) {
+                    $existingComponents->get($componentId)->update($values);
+                } else {
+                    AssessmentComponent::query()->create([
+                        'course_class_id' => $courseClass->id,
+                        ...$values,
+                    ]);
+                }
             }
+
+            $this->autoLinkTaskComponents($courseClass);
 
             foreach ($setup['grading_scale'] as $range) {
                 $letter = strtoupper($range['grade_letter']);
@@ -245,6 +301,7 @@ class GradeTranscriptService
             CourseClass::query()->whereKey($courseClass->id)->lockForUpdate()->firstOrFail();
             $components = AssessmentComponent::query()
                 ->where('course_class_id', $courseClass->id)
+                ->with('assignment')
                 ->orderBy('position')
                 ->get()
                 ->keyBy('id');
@@ -305,6 +362,17 @@ class GradeTranscriptService
                             ->where('assessment_component_id', $componentId)
                             ->where('study_plan_item_id', $item->id)
                             ->delete();
+                        $linkedSubmission = $components[$componentId]->assignment?->submissions()
+                            ->where('student_id', $studentId)
+                            ->first();
+                        if ($linkedSubmission) {
+                            $linkedSubmission->update([
+                                'score' => null,
+                                'feedback' => null,
+                                'graded_by' => null,
+                                'graded_at' => null,
+                            ]);
+                        }
                         continue;
                     }
 
@@ -312,6 +380,16 @@ class GradeTranscriptService
                         ['assessment_component_id' => $componentId, 'study_plan_item_id' => $item->id],
                         ['score' => round((float) $value, 2), 'updated_by' => $user->id]
                     );
+                    $linkedSubmission = $components[$componentId]->assignment?->submissions()
+                        ->where('student_id', $studentId)
+                        ->first();
+                    if ($linkedSubmission) {
+                        $linkedSubmission->update([
+                            'score' => round((float) $value, 2),
+                            'graded_by' => $user->id,
+                            'graded_at' => now(),
+                        ]);
+                    }
                 }
 
                 $scores = AssessmentScore::query()
@@ -663,6 +741,52 @@ class GradeTranscriptService
             $this->abortError('INVALID_GRADING_SCALE', 'Ambang nilai E harus dimulai dari 0.', 422, [
                 'grading_scale' => ['Nilai minimum untuk E harus 0.'],
             ]);
+        }
+    }
+
+    private function autoLinkTaskComponents(CourseClass $courseClass): void
+    {
+        $taskComponents = AssessmentComponent::query()
+            ->where('course_class_id', $courseClass->id)
+            ->orderBy('position')
+            ->get()
+            ->filter(fn (AssessmentComponent $component) => preg_match('/^Tugas\s+\d+$/i', trim($component->name)) === 1);
+        $assignments = Assignment::query()
+            ->where('course_class_id', $courseClass->id)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($taskComponents as $component) {
+            if ($component->assignment()->exists()) {
+                continue;
+            }
+
+            $assignment = $assignments->first(fn (Assignment $candidate) =>
+                $candidate->assessment_component_id === null
+            );
+            if (! $assignment) {
+                break;
+            }
+
+            $assignment->update(['assessment_component_id' => $component->id]);
+            $studyPlanItems = StudyPlanItem::query()
+                ->with(['studyPlan', 'grade'])
+                ->where('course_class_id', $courseClass->id)
+                ->whereHas('studyPlan', fn ($query) => $query->where('status', 'confirmed'))
+                ->get()
+                ->keyBy(fn (StudyPlanItem $item) => $item->studyPlan->student_id);
+
+            foreach ($assignment->submissions()->whereNotNull('score')->get() as $submission) {
+                $item = $studyPlanItems->get($submission->student_id);
+                if (! $item || $item->grade?->is_published) {
+                    continue;
+                }
+
+                AssessmentScore::query()->firstOrCreate(
+                    ['assessment_component_id' => $component->id, 'study_plan_item_id' => $item->id],
+                    ['score' => round((float) $submission->score, 2), 'updated_by' => $submission->graded_by]
+                );
+            }
         }
     }
 
