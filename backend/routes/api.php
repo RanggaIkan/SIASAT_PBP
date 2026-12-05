@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\Api\Admin\AuditLogController;
+use App\Http\Controllers\Api\Admin\FacultyController;
 use App\Http\Controllers\Api\Admin\CourseClassController;
 use App\Http\Controllers\Api\Admin\CourseController;
 use App\Http\Controllers\Api\Admin\LecturerController;
 use App\Http\Controllers\Api\Admin\MonitoringController;
 use App\Http\Controllers\Api\Admin\SemesterController;
 use App\Http\Controllers\Api\Admin\StudentController;
+use App\Http\Controllers\Api\Admin\StudyProgramController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AccountPasswordController;
 use App\Http\Controllers\Api\Lecturer\AttendanceController;
@@ -54,6 +56,16 @@ Route::prefix('auth')->group(function () {
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::prefix('admin')->middleware('role:admin')->group(function () {
+        Route::get('/faculties', [FacultyController::class, 'index']);
+        Route::post('/faculties', [FacultyController::class, 'store']);
+        Route::put('/faculties/{facultyId}', [FacultyController::class, 'update']);
+        Route::delete('/faculties/{facultyId}', [FacultyController::class, 'destroy']);
+
+        Route::get('/study-programs', [StudyProgramController::class, 'index']);
+        Route::post('/study-programs', [StudyProgramController::class, 'store']);
+        Route::put('/study-programs/{programId}', [StudyProgramController::class, 'update']);
+        Route::delete('/study-programs/{programId}', [StudyProgramController::class, 'destroy']);
+
         Route::get('/students', [StudentController::class, 'index']);
         Route::post('/students', [StudentController::class, 'store']);
         Route::put('/students/{studentId}', [StudentController::class, 'update']);

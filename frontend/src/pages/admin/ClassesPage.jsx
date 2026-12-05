@@ -709,7 +709,7 @@ export function ClassesPage() {
                   },
                   {
                     key: 'status',
-                    label: 'Status KRS',
+                    label: 'Status KST',
                     render: () => <StatusBadge type="studyPlan" value="confirmed" />,
                   },
                 ]}

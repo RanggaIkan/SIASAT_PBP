@@ -463,7 +463,7 @@ export function LecturerClassDetailPage() {
                   <EmptyState
                     icon={Users}
                     title="Belum ada peserta"
-                    description="Belum ada mahasiswa dengan KRS terkonfirmasi di kelas ini."
+                    description="Belum ada mahasiswa dengan KST terkonfirmasi di kelas ini."
                   />
                 </div>
               ) : (
@@ -475,7 +475,7 @@ export function LecturerClassDetailPage() {
                         <th className="px-5 py-3.5 font-semibold">NIM</th>
                         <th className="px-5 py-3.5 font-semibold">Nama Mahasiswa</th>
                         <th className="px-5 py-3.5 font-semibold">Program Studi</th>
-                        <th className="px-5 py-3.5 font-semibold">Status KRS</th>
+                        <th className="px-5 py-3.5 font-semibold">Status KST</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">

@@ -76,7 +76,7 @@ Pemetaan **eksak** (tak ada fallback ke teks mentah; nilai tak dikenal → `slat
 | `active` (`is_active`) | `true` | `Aktif` | emerald |
 | `active` | `false` | `Nonaktif` | rose |
 
-Preset tag custom (konstanta `BADGE_PRESETS`): `QUOTA_FULL` → `Kuota Penuh` rose · `SCHEDULE_CONFLICT` → `Bentrok Jadwal` rose · `DUPLICATE_COURSE` → `MK Ganda` rose · `SELECTED` → `Dipilih` emerald · `KRS_OPEN` → `KRS Terbuka` emerald · `KRS_NOT_OPEN` → `KRS Belum Dibuka` amber · `KRS_CLOSED` → `KRS Ditutup` rose · `LAST_SEAT` → `Sisa 1 Kursi` amber.
+Preset tag custom (konstanta `BADGE_PRESETS`): `QUOTA_FULL` → `Kuota Penuh` rose · `SCHEDULE_CONFLICT` → `Bentrok Jadwal` rose · `DUPLICATE_COURSE` → `MK Ganda` rose · `SELECTED` → `Dipilih` emerald · `KRS_OPEN` → `KST Terbuka` emerald · `KRS_NOT_OPEN` → `KST Belum Dibuka` amber · `KRS_CLOSED` → `KST Ditutup` rose · `LAST_SEAT` → `Sisa 1 Kursi` amber.
 Jika respons API menyertakan `status_label`, UI tetap memakai tabel di atas (sumber label tunggal di FE).
 
 ### 2.2 `LoadingButton`
@@ -100,7 +100,7 @@ Base: `inline-flex items-center justify-center gap-2 rounded-xl px-4 font-medium
 **Behavior (NFR-UI-04)**:
 1. `onClick` yang mengembalikan Promise → komponen **internal lock** sinkron (`useRef` guard + `setBusy(true)`) sebelum await; klik kedua diabaikan walau parent belum re-render. Unlock di `finally`.
 2. Saat `loading || busy`: `disabled`, `aria-busy="true"`, ikon `Loader2` `animate-spin` menggantikan `icon`, teks = `loadingText ?? children`.
-3. Wajib dipakai untuk: Simpan Draft KRS, Konfirmasi KRS Final, Buat Pertemuan, Buka/Tutup/Buka Ulang Presensi, Hadir/Isi Presensi, Simpan Draft Nilai, Publikasikan Nilai, Revisi Nilai, serta semua submit form.
+3. Wajib dipakai untuk: Simpan Draft KST, Konfirmasi KST Final, Buat Pertemuan, Buka/Tutup/Buka Ulang Presensi, Hadir/Isi Presensi, Simpan Draft Nilai, Publikasikan Nilai, Revisi Nilai, serta semua submit form.
 
 ### 2.3 `Modal`
 ```ts
@@ -142,14 +142,14 @@ Mobile `< 1024px`: sidebar jadi **drawer** kiri `w-72` (`translate-x` transition
 **Sidebar**: logo `SIASAT` (`font-heading font-bold text-[#4338CA]` + kotak ikon `GraduationCap` `bg-[#EEF2FF] rounded-xl`), nav per role (di bawah), footer tombol `Keluar` (`LogOut`, `POST /api/auth/logout`).
 **Topbar** (`h-16 bg-white border-b border-slate-200 sticky top-0 z-30`): kiri hamburger (mobile) + judul halaman; kanan:
 1. **Semester aktif**: `Semester Ganjil 2026/2027` (`CalendarDays`, chip slate). Sumber: student `GET /api/student/semesters`; admin `GET /api/admin/semesters` (is_active). Lecturer: dari `class.semester` jika ada, selain itu sembunyikan.
-2. **Pill Periode KRS** (hitung di FE dengan jam `Asia/Jakarta` dari `enrollment_start_at`/`enrollment_end_at`; hanya untuk student & admin): `KRS Terbuka` emerald · `KRS Belum Dibuka` amber (sebelum start) · `KRS Ditutup` rose (setelah end / tak ada semester aktif).
+2. **Pill Periode KST** (hitung di FE dengan jam `Asia/Jakarta` dari `enrollment_start_at`/`enrollment_end_at`; hanya untuk student & admin): `KST Terbuka` emerald · `KST Belum Dibuka` amber (sebelum start) · `KST Ditutup` rose (setelah end / tak ada semester aktif).
 3. **Identity badge**: avatar inisial (`bg-[#EEF2FF] text-[#4338CA] rounded-full`) + `name` + role pill slate (`Admin Akademik`/`Dosen`/`Mahasiswa`) + kode mono (NIM/NIDN). Sembunyikan nama/kode `< sm`, sisakan avatar.
 
 **Nav per role** (ikon Lucide):
 | Role | Menu → route |
 |---|---|
 | admin | `Mahasiswa` `/admin/students` (Users) · `Dosen` `/admin/lecturers` (UserSquare) · `Mata Kuliah` `/admin/courses` (BookOpen) · `Semester` `/admin/semesters` (CalendarRange) · `Kelas Paralel` `/admin/classes` (LayoutGrid) · `Monitoring KHS` `/admin/transcripts` (FileText) · `Jejak Audit` `/admin/audit-logs` (ScrollText) |
-| student | `KRS` `/student/krs` (ClipboardList) · `Jadwal Kuliah` `/student/schedule` (CalendarDays) · `Presensi` `/student/attendance` (CheckSquare) · `KHS` `/student/transcript` (GraduationCap) |
+| student | `Ambil Mata Kuliah` `/student/krs` (ClipboardList) · `Kartu Studi Tetap` `/student/study-plan` (FileText) · `Jadwal Kuliah` `/student/schedule` (CalendarDays) · `Presensi` `/student/attendance` (CheckSquare) · `KHS` `/student/transcript` (GraduationCap) |
 | lecturer | `Kelas Diampu` `/lecturer/classes` (Presentation) |
 
 Routing & guard (`@frontend-core`): `ProtectedRoute role=` → belum login → `/login`; role salah → redirect ke home role-nya. Home: admin `/admin/students`, student `/student/krs`, lecturer `/lecturer/classes`. Token Sanctum di `localStorage` (`siasat_token`), Axios `Authorization: Bearer`, baseURL `import.meta.env.VITE_API_URL` (default `http://127.0.0.1:8000/api`). Bootstrap sesi: `GET /api/auth/me`.
@@ -177,27 +177,29 @@ Pola CRUD umum: `PageHeader` (judul + tombol primer `Tambah …`), search, tabel
 
 | Halaman | Route | Endpoint | UI |
 |---|---|---|---|
-| `StudentsPage` | `/admin/students` | `GET/POST /admin/students`, `PUT /admin/students/{studentId}` | Kolom: `NIM` (mono, `student_number`), `Nama`, `Program Studi`/`Angkatan` (jika ada), `Maks. SKS` (`max_credits`), `Status` (badge Aktif/Nonaktif), `Aksi`. Form: `username`, `name`, `email`, `password` (wajib saat tambah, opsional saat ubah), `student_number`, `max_credits` (default 24), switch `Akun aktif` (`is_active`). Konfirmasi saat menonaktifkan: “Sesi login mahasiswa akan dicabut.” |
-| `LecturersPage` | `/admin/lecturers` | `GET/POST /admin/lecturers`, `PUT /admin/lecturers/{lecturerId}` | `NIDN` (mono, `lecturer_number`), `Nama`, `Email`, `Status`. Form setara students. |
+| `FacultiesPage` | `/admin/faculties` | `GET/POST/PUT/DELETE /admin/faculties` | Tabel fakultas dengan jumlah program studi dan dosen; nama wajib unik. Hapus dinonaktifkan selama ada prodi atau dosen terkait. |
+| `StudyProgramsPage` | `/admin/study-programs` | `GET/POST/PUT/DELETE /admin/study-programs` | Cari nama prodi/fakultas; tiap prodi wajib memilih fakultas dan unik dalam fakultasnya. Hapus dinonaktifkan selama ada mahasiswa terkait. |
+| `StudentsPage` | `/admin/students` | `GET/POST/PUT/DELETE /admin/students`, `GET /admin/study-programs` | Kolom: `NIM` (mono, `student_number`), `Nama`, `Program Studi`/`Angkatan` (jika ada), `Maks. SKS` (`max_credits`), `Status` (badge Aktif/Nonaktif), `Aksi`. Form memilih prodi dari master; `username`, `name`, `password` (wajib saat tambah, opsional saat ubah), `student_number`, `max_credits` (default 24), switch `Akun aktif` (`is_active`). Konfirmasi saat menonaktifkan: “Sesi login mahasiswa akan dicabut.” |
+| `LecturersPage` | `/admin/lecturers` | `GET/POST/PUT/DELETE /admin/lecturers`, `GET /admin/faculties` | `NIDN` (mono, `lecturer_number`), `Nama`, `Fakultas`, `Status`. Form memilih fakultas dari master. |
 | `CoursesPage` | `/admin/courses` | `GET/POST /admin/courses`, `PUT /admin/courses/{courseId}` | `Kode MK` (mono, `course_code`, unik), `Nama Mata Kuliah`, `SKS` (`credits` select 1–6). |
-| `SemestersPage` | `/admin/semesters` | `GET/POST /admin/semesters`, `PUT /admin/semesters/{semesterId}` | Kartu/tabel: `name`, `Periode KRS` (`enrollment_start_at` – `enrollment_end_at` WIB), status KRS (pill §2.6), badge `Aktif`. Form: nama, tanggal mulai/selesai semester (jika ada), `datetime-local` **Mulai KRS** & **Selesai KRS** (konversi WIB↔UTC), switch **Jadikan semester aktif** (`is_active`; helper: “Semester aktif lain akan dinonaktifkan.”). Aksi cepat demo (hanya PUT): `Buka KRS Sekarang` (start = sekarang−1 jam, end = +7 hari) dan `Tutup KRS Sekarang` (end = sekarang−1 mnt). Setelah simpan → refetch topbar. |
-| `ClassesPage` | `/admin/classes` | `GET/POST /admin/classes`, `PUT /admin/classes/{classId}`, `GET /admin/classes/{classId}/participants`, `GET /admin/classes/{classId}/sessions`, `GET /admin/sessions/{sessionId}/attendances` | Filter `Semester` (`semester_id`, default aktif). Tabel: `Kode MK`(mono) + `Mata Kuliah` + `Kelas` (`class_code`), `Dosen`, `Hari`/`Jam` (mono), `Ruang` (mono `room`), `Kuota` (`enrolled_count/quota` + mini ProgressBar; penuh → pill `Kuota Penuh`), `Aksi`: `Ubah`, `Monitoring`. Form (Modal lg): `semester_id`, `course_id`, `lecturer_id`, `class_code`, `day_of_week`, `start_time`, `end_time`, `room`, `quota`. **Error handling**: `409` bentrok dosen/ruangan → `AlertBanner` di dalam modal (`conflicting_classes` terdaftar), `422` `quota < enrolled_count` → pesan field `quota`; bila `enrolled_count > 0` field `course_id`, `day_of_week`, `start_time`, `end_time`, `room`, `lecturer_id`(jadwal/MK) di-`disabled` + helper “Terkunci karena sudah ada peserta (BR-18)”; hanya `quota`/`class_code` yang bisa diubah; tetap tampilkan banner dari backend bila ditolak. **Monitoring** = `Modal variant="slideover" size=xl` dengan 3 tab: (1) `Peserta` (tabel NIM mono, Nama, status KRS `Terkonfirmasi`), (2) `Pertemuan` (`session_number`, `session_date`, `topic`, `StatusBadge session`), klik baris → (3) `Rekap Presensi` (`GET /admin/sessions/{id}/attendances`: NIM, Nama, status `StatusBadge attendance`, waktu WIB mono). Read-only, tanpa aksi ubah. |
+| `SemestersPage` | `/admin/semesters` | `GET/POST /admin/semesters`, `PUT /admin/semesters/{semesterId}` | Kartu/tabel: `name`, `Periode KST` (`enrollment_start_at` – `enrollment_end_at` WIB), status KST (pill §2.6), badge `Aktif`. Form: nama, tanggal mulai/selesai semester (jika ada), `datetime-local` **Mulai KST** & **Selesai KST** (konversi WIB↔UTC), switch **Jadikan semester aktif** (`is_active`; helper: “Semester aktif lain akan dinonaktifkan.”). Aksi cepat demo (hanya PUT): `Buka KST Sekarang` (start = sekarang−1 jam, end = +7 hari) dan `Tutup KST Sekarang` (end = sekarang−1 mnt). Setelah simpan → refetch topbar. |
+| `ClassesPage` | `/admin/classes` | `GET/POST /admin/classes`, `PUT /admin/classes/{classId}`, `GET /admin/classes/{classId}/participants`, `GET /admin/classes/{classId}/sessions`, `GET /admin/sessions/{sessionId}/attendances` | Filter `Semester` (`semester_id`, default aktif). Tabel: `Kode MK`(mono) + `Mata Kuliah` + `Kelas` (`class_code`), `Dosen`, `Hari`/`Jam` (mono), `Ruang` (mono `room`), `Kuota` (`enrolled_count/quota` + mini ProgressBar; penuh → pill `Kuota Penuh`), `Aksi`: `Ubah`, `Monitoring`. Form (Modal lg): `semester_id`, `course_id`, `lecturer_id`, `class_code`, `day_of_week`, `start_time`, `end_time`, `room`, `quota`. **Error handling**: `409` bentrok dosen/ruangan → `AlertBanner` di dalam modal (`conflicting_classes` terdaftar), `422` `quota < enrolled_count` → pesan field `quota`; bila `enrolled_count > 0` field `course_id`, `day_of_week`, `start_time`, `end_time`, `room`, `lecturer_id`(jadwal/MK) di-`disabled` + helper “Terkunci karena sudah ada peserta (BR-18)”; hanya `quota`/`class_code` yang bisa diubah; tetap tampilkan banner dari backend bila ditolak. **Monitoring** = `Modal variant="slideover" size=xl` dengan 3 tab: (1) `Peserta` (tabel NIM mono, Nama, status KST `Terkonfirmasi`), (2) `Pertemuan` (`session_number`, `session_date`, `topic`, `StatusBadge session`), klik baris → (3) `Rekap Presensi` (`GET /admin/sessions/{id}/attendances`: NIM, Nama, status `StatusBadge attendance`, waktu WIB mono). Read-only, tanpa aksi ubah. |
 | `TranscriptMonitorPage` | `/admin/transcripts` | `GET /admin/students` (picker), `GET /admin/students/{studentId}/transcript?semester_id=` | Select `Mahasiswa` (cari NIM/nama) + select `Semester` → komponen KHS yang sama dengan §3.3 `TranscriptPage` (shared `TranscriptView` di `components/academic/`, **owner `@frontend-academic`**; core cukup meng-import). Read-only. |
 | `AuditLogsPage` | `/admin/audit-logs` | `GET /admin/audit-logs` | Tabel read-only: `Waktu` (WIB), `Pengguna` (`user.name`/`user_id`), `Aksi` (`action`, mono pill slate; label ramah: `published_grade_revised` → `Revisi Nilai Terpublikasi`, `attendance_session_reopened` → `Presensi Dibuka Ulang`, selainnya tampil mentah), `Entitas` (`entity_type #entity_id`), `Detail` (tombol “Lihat” → Modal berisi JSON `old_values`/`new_values`/`reason` di `<pre class="bg-slate-50 rounded-xl p-3 text-xs font-mono">`). Filter text `action`. |
 
 ### 3.3 Student (`/student/*`, role `student`) — owner `@frontend-academic`
 
 **`KrsPage` (`/student/krs`)** — `GET /student/semesters`, `GET /student/classes`, `GET /student/study-plan`, `PUT /student/study-plan/draft`, `POST /student/study-plan/confirm`
-- Header: judul `Kartu Rencana Studi`, `StatusBadge studyPlan` (Draft / Terkonfirmasi) + pill periode KRS.
+- Header: judul `Kartu Studi Tetap`, `StatusBadge studyPlan` (Draft / Terkonfirmasi) + pill periode KST.
 - Card **Total SKS**: teks `{total_credits} / {max_credits} SKS` + `ProgressBar` (fill rose bila `total_credits > max_credits`). Dihitung live dari pilihan lokal (jumlah `credits` kelas terpilih); `max_credits` dari `study-plan`/`me`.
-- Aksi (sticky bottom bar di mobile `fixed bottom-0 bg-white border-t`): `LoadingButton variant=secondary` **Simpan Draft KRS** (`PUT /study-plan/draft` body `{ course_class_ids: [...] }` — **nama field diverifikasi ke backend**), `LoadingButton primary` **Konfirmasi KRS Final** → `Modal` konfirmasi: judul “Konfirmasi KRS Final?”, isi “KRS yang sudah dikonfirmasi bersifat **final** dan tidak dapat diubah.” + ringkasan daftar kelas & total SKS; footer `Batal` / `Ya, Konfirmasi` (LoadingButton, `POST /study-plan/confirm`).
-- Disabled kondisi: periode KRS tidak `Terbuka` → semua aksi & pemilihan disabled + `AlertBanner warning` “Periode KRS belum dibuka/telah ditutup.”; status `confirmed` → mode read-only dengan banner emerald “KRS Anda telah dikonfirmasi (final).” dan daftar kelas terpilih saja.
+- Aksi (sticky bottom bar di mobile `fixed bottom-0 bg-white border-t`): `LoadingButton variant=secondary` **Simpan Draft KST** (`PUT /study-plan/draft` body `{ course_class_ids: [...] }` — **nama field diverifikasi ke backend**), `LoadingButton primary` **Konfirmasi KST Final** → `Modal` konfirmasi: judul “Konfirmasi KST Final?”, isi “KST yang sudah dikonfirmasi bersifat **final** dan tidak dapat diubah.” + ringkasan daftar kelas & total SKS; footer `Batal` / `Ya, Konfirmasi` (LoadingButton, `POST /study-plan/confirm`).
+- Disabled kondisi: periode KST tidak `Terbuka` → semua aksi & pemilihan disabled + `AlertBanner warning` “Periode KST belum dibuka/telah ditutup.”; status `confirmed` → mode read-only dengan banner emerald “KST Anda telah dikonfirmasi (final).” dan daftar kelas terpilih saja.
 - **Katalog kelas**: grid `grid-cols-1 md:grid-cols-2 xl:grid-cols-3` Card per kelas: `course_code` (mono) • `class_code`, `course_name` (heading), `credits SKS`, dosen, `Hari`, `HH:mm–HH:mm` (mono), `room` (mono), `Kuota enrolled_count/quota` + mini ProgressBar. Tombol toggle `Pilih` (soft) ↔ `Batalkan` (secondary); kartu terpilih `ring-2 ring-[#4F46E5]/30 border-[#4F46E5]` + tag `Dipilih`. Tag **client-side** (hitung dari pilihan lokal): `Kuota Penuh` (`enrolled_count >= quota`, tombol Pilih disabled kecuali sudah terpilih di draft), `Bentrok Jadwal` (hari sama & `start < other.end && other.start < end` dengan kelas terpilih lain; tooltip nama kelas yang bentrok), `MK Ganda` (`course_id` sama dengan kelas terpilih lain). Tag peringatan bersifat informatif; backend tetap otoritatif.
 - Error 409/422 dari draft/confirm → `AlertBanner` di atas daftar (conflicting_classes, kuota penuh, MK ganda, kelebihan SKS — NFR-UI-03); refetch katalog setelah `CLASS_QUOTA_FULL`.
 - Search `Cari mata kuliah` + empty state.
 
 **`SchedulePage` (`/student/schedule`)** — `GET /student/schedule`
-- Hanya dari KRS Final; bila belum ada → EmptyState “Belum ada jadwal. Konfirmasi KRS terlebih dahulu.” + link ke `/student/krs`.
+- Hanya dari KST Final; bila belum ada → EmptyState “Belum ada jadwal. Konfirmasi KST terlebih dahulu.” + link ke `/student/krs`.
 - Desktop: grid mingguan 6 kolom Senin–Sabtu (card per kelas: jam mono, `course_name` `class_code`, `room` mono, dosen); Mobile: list per hari (accordion). Tiap kartu link ke `/student/attendance?class_id=`.
 
 **`AttendancePage` (`/student/attendance`)** — `GET /student/schedule` (daftar kelas), `GET /student/classes/{classId}/sessions`, `POST /student/sessions/{sessionId}/attendances`
@@ -222,7 +224,7 @@ Pola CRUD umum: `PageHeader` (judul + tombol primer `Tambah …`), search, tabel
 **`LecturerClassDetailPage` (`/lecturer/classes/:classId`)** — header kelas (Card ringkas + tombol `Kembali`) + `Tabs`:
 
 **Tab 1 — `Daftar Peserta`** · `GET /lecturer/classes/{classId}/participants`
-Tabel: `No`, `NIM` (mono), `Nama`, `Status KRS` (`Terkonfirmasi`). Total peserta di header tab.
+Tabel: `No`, `NIM` (mono), `Nama`, `Status KST` (`Terkonfirmasi`). Total peserta di header tab.
 
 **Tab 2 — `Pertemuan & Presensi`** · `GET/POST /lecturer/classes/{classId}/sessions`, `PUT/DELETE /lecturer/sessions/{sessionId}`, `PATCH /lecturer/sessions/{sessionId}/attendance-status`, `GET /lecturer/sessions/{sessionId}/attendances`, `PUT /lecturer/sessions/{sessionId}/attendances/{studentId}`
 - Tombol `Buat Pertemuan` (LoadingButton primary) → Modal form: `session_date` (date), `topic` (text); `session_number` otomatis dari backend (tampilkan info “Nomor pertemuan diberikan otomatis”).
@@ -273,7 +275,7 @@ Kontrak impor: halaman academic hanya mengimpor `components/ui`, `AppLayout`, `l
 - [ ] Tidak ada elemen sidebar/topbar gelap; semua permukaan `#FFFFFF`/`#F8FAFC`.
 - [ ] Semua badge status memakai `StatusBadge` + dot + label Indonesia persis §2.1.
 - [ ] Setiap tombol sensitif (NFR-UI-04 §2.2) lock saat request; klik ganda hanya 1 request.
-- [ ] Error KRS/kelas/nilai menampilkan alasan spesifik backend via `AlertBanner` (NFR-UI-03).
+- [ ] Error KST/kelas/nilai menampilkan alasan spesifik backend via `AlertBanner` (NFR-UI-03).
 - [ ] Halaman presensi: kelas, `session_number`, topik, status; setelah hadir → `Hadir • HH:mm:ss WIB` (NFR-UI-02).
 - [ ] KHS: `Belum Dipublikasikan` untuk `is_published=false`; tidak ada nilai draft di DOM.
 - [ ] Responsif 360px–1440px; drawer `< 1024px`; tombol aksi utama selalu terlihat (NFR-UI-05).

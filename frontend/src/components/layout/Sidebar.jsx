@@ -2,6 +2,8 @@ import React, { useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   BookOpen,
+  BookMarked,
+  Building2,
   CalendarDays,
   CalendarRange,
   CheckSquare,
@@ -20,10 +22,12 @@ import {
 
 const NAV_BY_ROLE = {
   admin: [
+    { label: 'Fakultas', to: '/admin/faculties', icon: Building2 },
+    { label: 'Program Studi', to: '/admin/study-programs', icon: BookMarked },
     { label: 'Mahasiswa', to: '/admin/students', icon: Users },
     { label: 'Dosen', to: '/admin/lecturers', icon: UserSquare },
     { label: 'Mata Kuliah', to: '/admin/courses', icon: BookOpen },
-    { label: 'Semester & KRS', to: '/admin/semesters', icon: CalendarRange },
+    { label: 'Semester & KST', to: '/admin/semesters', icon: CalendarRange },
     { label: 'Kelas Paralel', to: '/admin/classes', icon: LayoutGrid },
     { label: 'Monitoring KHS', to: '/admin/transcripts', icon: FileText },
     { label: 'Jejak Audit', to: '/admin/audit-logs', icon: ScrollText },
@@ -31,7 +35,7 @@ const NAV_BY_ROLE = {
   student: [
     { label: 'Jadwal Kuliah', to: '/student/schedule', icon: CalendarDays },
     { label: 'Presensi', to: '/student/attendance', icon: CheckSquare },
-    { label: 'Kartu Studi', to: '/student/study-plan', icon: FileText },
+    { label: 'Kartu Studi Tetap', to: '/student/study-plan', icon: FileText },
     { label: 'Tugas', to: '/student/assignments', icon: ClipboardList },
     { label: 'KHS', to: '/student/transcript', icon: GraduationCap },
     { label: 'Ambil Mata Kuliah', to: '/student/krs', icon: ClipboardList },

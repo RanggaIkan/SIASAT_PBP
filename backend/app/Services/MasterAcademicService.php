@@ -29,12 +29,12 @@ class MasterAcademicService
             $student = Student::create([
                 'user_id' => $user->id,
                 'student_number' => $data['student_number'],
-                'study_program' => $data['study_program'],
+                'study_program_id' => (int) $data['study_program_id'],
                 'cohort_year' => (int) $data['cohort_year'],
                 'max_credits' => (int) ($data['max_credits'] ?? 24),
             ]);
 
-            return $student->load('user');
+            return $student->load(['user', 'program.faculty']);
         });
     }
 
@@ -59,7 +59,7 @@ class MasterAcademicService
 
             $student->update([
                 'student_number' => $data['student_number'],
-                'study_program' => $data['study_program'],
+                'study_program_id' => (int) $data['study_program_id'],
                 'cohort_year' => (int) $data['cohort_year'],
                 'max_credits' => (int) ($data['max_credits'] ?? $student->max_credits),
             ]);
@@ -81,7 +81,7 @@ class MasterAcademicService
                 );
             }
 
-            return $student->fresh(['user']);
+            return $student->fresh(['user', 'program.faculty']);
         });
     }
 
@@ -99,10 +99,10 @@ class MasterAcademicService
             $lecturer = Lecturer::create([
                 'user_id' => $user->id,
                 'lecturer_number' => $data['lecturer_number'],
-                'faculty' => $data['faculty'],
+                'faculty_id' => (int) $data['faculty_id'],
             ]);
 
-            return $lecturer->load('user');
+            return $lecturer->load(['user', 'facultyRecord']);
         });
     }
 
@@ -127,7 +127,7 @@ class MasterAcademicService
 
             $lecturer->update([
                 'lecturer_number' => $data['lecturer_number'],
-                'faculty' => $data['faculty'],
+                'faculty_id' => (int) $data['faculty_id'],
             ]);
 
             if ($wasActive && ! $user->is_active) {
@@ -147,7 +147,7 @@ class MasterAcademicService
                 );
             }
 
-            return $lecturer->fresh(['user']);
+            return $lecturer->fresh(['user', 'facultyRecord']);
         });
     }
 
@@ -212,7 +212,7 @@ class MasterAcademicService
         DB::transaction(function () use ($course) {
             $course = Course::lockForUpdate()->findOrFail($course->id);
             if ($course->courseClasses()->exists() || $course->studyPlanItems()->exists()) {
-                $this->rejectMasterDelete('Mata kuliah sudah dipakai pada kelas atau KRS dan tidak dapat dihapus.');
+                $this->rejectMasterDelete('Mata kuliah sudah dipakai pada kelas atau KST dan tidak dapat dihapus.');
             }
 
             $course->delete();
@@ -353,7 +353,7 @@ class MasterAcademicService
                 $this->rejectMasterDelete('Semester aktif tidak dapat dihapus. Tutup semester terlebih dahulu.');
             }
             if ($semester->courseClasses()->exists() || $semester->studyPlans()->exists()) {
-                $this->rejectMasterDelete('Semester sudah memiliki kelas atau KRS sehingga tidak dapat dihapus.');
+                $this->rejectMasterDelete('Semester sudah memiliki kelas atau KST sehingga tidak dapat dihapus.');
             }
 
             $semester->delete();
@@ -412,7 +412,7 @@ class MasterAcademicService
                 if ($changedProtected) {
                     ApiResponse::throwError(
                         'ACTIVE_CLASS_LOCKED',
-                        'Mata kuliah, semester, dan jadwal tidak dapat diubah karena kelas sudah memiliki peserta KRS Final.',
+                        'Mata kuliah, semester, dan jadwal tidak dapat diubah karena kelas sudah memiliki peserta KST Final.',
                         409
                     );
                 }

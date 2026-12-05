@@ -13,6 +13,8 @@ import SemestersPage from './pages/admin/SemestersPage'
 import ClassesPage from './pages/admin/ClassesPage'
 import TranscriptMonitorPage from './pages/admin/TranscriptMonitorPage'
 import AuditLogsPage from './pages/admin/AuditLogsPage'
+import FacultiesPage from './pages/admin/FacultiesPage'
+import StudyProgramsPage from './pages/admin/StudyProgramsPage'
 
 import KrsPage from './pages/student/KrsPage'
 import StudyPlanPage from './pages/student/StudyPlanPage'
@@ -51,6 +53,22 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
 
             {/* Admin routes */}
+            <Route
+              path="/admin/faculties"
+              element={
+                <RoleShell role="admin">
+                  <FacultiesPage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/admin/study-programs"
+              element={
+                <RoleShell role="admin">
+                  <StudyProgramsPage />
+                </RoleShell>
+              }
+            />
             <Route
               path="/admin/students"
               element={

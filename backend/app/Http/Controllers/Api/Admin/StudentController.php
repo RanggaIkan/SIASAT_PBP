@@ -22,12 +22,12 @@ class StudentController extends Controller
         $search = trim((string) $request->query('search', ''));
         $isActive = $request->query('is_active');
 
-        $students = Student::with('user:id,username,name,role,is_active')
+        $students = Student::with(['user:id,username,name,role,is_active', 'program.faculty'])
             ->withCount(['studyPlans', 'attendances', 'assignmentSubmissions'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('student_number', 'like', "%{$search}%")
-                        ->orWhere('study_program', 'like', "%{$search}%")
+                        ->orWhereHas('program', fn ($program) => $program->where('name', 'like', "%{$search}%"))
                         ->orWhereHas('user', function ($uq) use ($search) {
                             $uq->where('name', 'like', "%{$search}%")
                                 ->orWhere('username', 'like', "%{$search}%");

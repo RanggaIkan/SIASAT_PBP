@@ -63,7 +63,7 @@ class StudyPlanService
             if ($studyPlan && $studyPlan->status === 'confirmed') {
                 ApiResponse::throwError(
                     'STUDY_PLAN_ALREADY_CONFIRMED',
-                    'KRS Anda sudah dikonfirmasi (final) dan tidak dapat diubah lagi.',
+                    'KST Anda sudah dikonfirmasi (final) dan tidak dapat diubah lagi.',
                     409
                 );
             }
@@ -114,7 +114,7 @@ class StudyPlanService
             if ($studyPlan && $studyPlan->status === 'confirmed') {
                 ApiResponse::throwError(
                     'STUDY_PLAN_ALREADY_CONFIRMED',
-                    'KRS Anda sudah dikonfirmasi (final) sebelumnya.',
+                    'KST Anda sudah dikonfirmasi (final) sebelumnya.',
                     409
                 );
             }
@@ -128,9 +128,9 @@ class StudyPlanService
             if (empty($normalizedIds)) {
                 ApiResponse::throwError(
                     'VALIDATION_ERROR',
-                    'Pilih minimal satu kelas sebelum melakukan konfirmasi KRS Final.',
+                    'Pilih minimal satu kelas sebelum melakukan konfirmasi KST Final.',
                     422,
-                    ['course_class_ids' => ['Minimal 1 kelas wajib dipilih untuk konfirmasi KRS.']]
+                    ['course_class_ids' => ['Minimal 1 kelas wajib dipilih untuk konfirmasi KST.']]
                 );
             }
 
@@ -192,7 +192,7 @@ class StudyPlanService
         if (! $activeSemester) {
             ApiResponse::throwError(
                 'KRS_PERIOD_CLOSED',
-                'Tidak ada semester aktif saat ini. Periode pengisian KRS ditutup.',
+                'Tidak ada semester aktif saat ini. Periode pengisian KST ditutup.',
                 409
             );
         }
@@ -200,11 +200,11 @@ class StudyPlanService
         $availability = $this->krsAvailability->status($activeSemester);
         if (! $availability['is_open']) {
             $message = match ($availability['reason']) {
-                'BEFORE_PERIOD' => 'Periode KRS belum dimulai.',
-                'AFTER_PERIOD' => 'Periode KRS telah berakhir.',
-                'DAY_CLOSED' => 'KRS tidak dibuka pada hari ini.',
-                'TIME_CLOSED' => 'Saat ini di luar jam pengisian KRS.',
-                default => 'Periode pengisian KRS sedang ditutup.',
+                'BEFORE_PERIOD' => 'Periode KST belum dimulai.',
+                'AFTER_PERIOD' => 'Periode KST telah berakhir.',
+                'DAY_CLOSED' => 'KST tidak dibuka pada hari ini.',
+                'TIME_CLOSED' => 'Saat ini di luar jam pengisian KST.',
+                default => 'Periode pengisian KST sedang ditutup.',
             };
             ApiResponse::throwError(
                 'KRS_PERIOD_CLOSED',
@@ -262,9 +262,9 @@ class StudyPlanService
         if ($closedClassIds !== []) {
             ApiResponse::throwError(
                 'CLASS_NOT_OPEN_FOR_KRS',
-                'Ada kelas yang tidak dibuka untuk pengisian KRS. Periksa kembali kelas yang dipilih.',
+                'Ada kelas yang tidak dibuka untuk pengisian KST. Periksa kembali kelas yang dipilih.',
                 422,
-                ['course_class_ids' => ['Kelas yang belum dibuka admin tidak dapat ditambahkan ke KRS.']]
+                ['course_class_ids' => ['Kelas yang belum dibuka admin tidak dapat ditambahkan ke KST.']]
             );
         }
 
@@ -377,7 +377,7 @@ class StudyPlanService
         if (! empty($fullClasses)) {
             ApiResponse::throwError(
                 'CLASS_QUOTA_FULL',
-                'Konfirmasi KRS gagal karena kuota kelas telah penuh.',
+                'Konfirmasi KST gagal karena kuota kelas telah penuh.',
                 409,
                 ['conflicting_classes' => $fullClasses]
             );

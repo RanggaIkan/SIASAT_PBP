@@ -17,7 +17,7 @@ const ACTION_LABELS = {
   attendance_session_reopened: 'Presensi Dibuka Ulang',
   user_deactivated: 'Akun Dinonaktifkan',
   semester_activated: 'Semester Diaktifkan',
-  krs_period_updated: 'Periode KRS Diperbarui',
+  krs_period_updated: 'Periode KST Diperbarui',
 }
 
 export function AuditLogsPage() {

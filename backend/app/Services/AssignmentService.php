@@ -114,7 +114,7 @@ class AssignmentService
                     ->first();
 
                 if (! $studyPlanItem) {
-                    ApiResponse::throwError('ASSIGNMENT_COMPONENT_SYNC_FAILED', 'Pengumpulan ini tidak lagi memiliki KRS terkonfirmasi pada kelasnya.', 409);
+                    ApiResponse::throwError('ASSIGNMENT_COMPONENT_SYNC_FAILED', 'Pengumpulan ini tidak lagi memiliki KST terkonfirmasi pada kelasnya.', 409);
                 }
 
                 if (Grade::query()->where('study_plan_item_id', $studyPlanItem->id)->where('is_published', true)->exists()) {
@@ -176,7 +176,7 @@ class AssignmentService
             ->find($assignmentId);
 
         if (! $assignment) {
-            ApiResponse::throwError('RESOURCE_NOT_FOUND', 'Tugas tidak ditemukan untuk KRS Anda.', 404);
+            ApiResponse::throwError('RESOURCE_NOT_FOUND', 'Tugas tidak ditemukan untuk KST Anda.', 404);
         }
 
         if (now()->greaterThan($assignment->due_at)) {
@@ -209,7 +209,7 @@ class AssignmentService
                     ->where('study_plan_item_id', $studyPlanItem->id)
                     ->where('is_published', true)
                     ->exists()) {
-                    ApiResponse::throwError('PUBLISHED_GRADE_LOCKED', 'KRS sudah memiliki nilai akhir terpublikasi. Perubahan pengumpulan tidak dapat menghapus nilai yang sudah final.', 409);
+                    ApiResponse::throwError('PUBLISHED_GRADE_LOCKED', 'KST sudah memiliki nilai akhir terpublikasi. Perubahan pengumpulan tidak dapat menghapus nilai yang sudah final.', 409);
                 }
             }
 

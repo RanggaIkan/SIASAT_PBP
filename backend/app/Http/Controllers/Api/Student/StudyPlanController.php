@@ -32,7 +32,7 @@ class StudyPlanController extends Controller
             Gate::authorize('view', $payload['study_plan']);
         }
 
-        return ApiResponse::success($payload, 'Data Kartu Rencana Studi berhasil dimuat.');
+        return ApiResponse::success($payload, 'Data Kartu Studi Tetap berhasil dimuat.');
     }
 
     public function saveDraft(SaveDraftStudyPlanRequest $request): JsonResponse
@@ -45,7 +45,7 @@ class StudyPlanController extends Controller
 
         return ApiResponse::success([
             'study_plan' => $studyPlan,
-        ], 'Draft KRS berhasil disimpan.');
+        ], 'Draft KST berhasil disimpan.');
     }
 
     public function confirm(ConfirmStudyPlanRequest $request): JsonResponse
@@ -60,7 +60,7 @@ class StudyPlanController extends Controller
 
         return ApiResponse::success([
             'study_plan' => $studyPlan,
-        ], 'KRS berhasil dikonfirmasi secara final.');
+        ], 'KST berhasil dikonfirmasi secara final.');
     }
 
     private function resolveStudent(Request $request): Student

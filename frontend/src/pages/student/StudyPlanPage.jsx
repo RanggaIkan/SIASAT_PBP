@@ -153,7 +153,7 @@ export function StudyPlanPage() {
               <FileText className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-heading text-lg font-semibold text-[#1E293B]">Kartu Rencana Studi</h2>
+              <h2 className="font-heading text-lg font-semibold text-[#1E293B]">Kartu Studi Tetap</h2>
               <p className="mt-1 text-sm text-[#64748B]">{semester?.name || 'Belum ada semester aktif'}</p>
             </div>
           </div>
@@ -180,8 +180,8 @@ export function StudyPlanPage() {
         ) : (
           <div className="px-5 py-10">
             <EmptyState
-              title="Kartu Studi belum tersedia"
-              description="Pilih mata kuliah dan simpan draft KRS untuk melihat daftar kelas di sini."
+              title="Kartu Studi Tetap belum tersedia"
+              description="Pilih mata kuliah dan simpan draft KST untuk melihat daftar kelas di sini."
             />
             <div className="mt-4 flex justify-center">
               <Link

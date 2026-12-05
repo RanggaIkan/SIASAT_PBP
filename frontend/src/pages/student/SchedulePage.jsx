@@ -119,7 +119,7 @@ export function SchedulePage() {
           Jadwal Kuliah Mingguan
         </h2>
         <p className="text-sm text-[#64748B]">
-          {semester ? semester.name : 'Jadwal berdasarkan KRS yang telah dikonfirmasi.'}
+          {semester ? semester.name : 'Jadwal berdasarkan KST yang telah dikonfirmasi.'}
         </p>
       </div>
 
@@ -130,10 +130,10 @@ export function SchedulePage() {
           <EmptyState
             icon={CalendarDays}
             title="Belum ada jadwal kuliah"
-            description="Belum ada jadwal. Konfirmasi KRS terlebih dahulu."
+            description="Belum ada jadwal. Konfirmasi KST terlebih dahulu."
             action={
               <Link to="/student/krs">
-                <LoadingButton variant="primary">Buka Halaman KRS</LoadingButton>
+                <LoadingButton variant="primary">Buka Halaman KST</LoadingButton>
               </Link>
             }
           />

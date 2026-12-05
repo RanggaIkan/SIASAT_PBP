@@ -5,10 +5,12 @@ namespace Database\Seeders;
 use App\Models\ClassSession;
 use App\Models\Course;
 use App\Models\CourseClass;
+use App\Models\Faculty;
 use App\Models\Grade;
 use App\Models\Lecturer;
 use App\Models\Semester;
 use App\Models\Student;
+use App\Models\StudyProgram;
 use App\Models\StudyPlan;
 use App\Models\StudyPlanItem;
 use App\Models\User;
@@ -51,14 +53,22 @@ class DemoSeeder extends Seeder
 
             $demoPassword = Hash::make('password123');
 
-            $dosen1 = $this->seedLecturer('dosen1', 'Dr. Hendra Wijaya', '0612088501', 'Fakultas Teknologi Informasi', $demoPassword);
-            $dosen2 = $this->seedLecturer('dosen2', 'Prof. Ratna Sari', '0605047902', 'Fakultas Teknologi Informasi', $demoPassword);
+            $fti = Faculty::firstOrCreate(['name' => 'Fakultas Teknologi Informasi']);
+            $teknikInformatika = StudyProgram::firstOrCreate(
+                ['faculty_id' => $fti->id, 'name' => 'Teknik Informatika']
+            );
+            $sistemInformasi = StudyProgram::firstOrCreate(
+                ['faculty_id' => $fti->id, 'name' => 'Sistem Informasi']
+            );
 
-            $student1 = $this->seedStudent('student1', 'Budi Santoso', '672024001', 'Teknik Informatika', 2024, $demoPassword);
-            $student2 = $this->seedStudent('student2', 'Siti Aminah', '672024002', 'Teknik Informatika', 2024, $demoPassword);
-            $this->seedStudent('student3', 'Andi Pratama', '672024003', 'Teknik Informatika', 2024, $demoPassword);
-            $this->seedStudent('student4', 'Dewi Lestari', '672024004', 'Teknik Informatika', 2024, $demoPassword);
-            $this->seedStudent('student5', 'Rizky Ramadhan', '672024005', 'Sistem Informasi', 2024, $demoPassword);
+            $dosen1 = $this->seedLecturer('dosen1', 'Dr. Hendra Wijaya', '0612088501', $fti->id, $demoPassword);
+            $dosen2 = $this->seedLecturer('dosen2', 'Prof. Ratna Sari', '0605047902', $fti->id, $demoPassword);
+
+            $student1 = $this->seedStudent('student1', 'Budi Santoso', '672024001', $teknikInformatika->id, 2024, $demoPassword);
+            $student2 = $this->seedStudent('student2', 'Siti Aminah', '672024002', $teknikInformatika->id, 2024, $demoPassword);
+            $this->seedStudent('student3', 'Andi Pratama', '672024003', $teknikInformatika->id, 2024, $demoPassword);
+            $this->seedStudent('student4', 'Dewi Lestari', '672024004', $teknikInformatika->id, 2024, $demoPassword);
+            $this->seedStudent('student5', 'Rizky Ramadhan', '672024005', $sistemInformasi->id, 2024, $demoPassword);
 
             $if201 = Course::updateOrCreate(['course_code' => 'IF201'], ['course_name' => 'Basis Data', 'credits' => 3, 'is_active' => true]);
             $if202 = Course::updateOrCreate(['course_code' => 'IF202'], ['course_name' => 'Pemrograman Berbasis Platform', 'credits' => 4, 'is_active' => true]);
@@ -185,7 +195,7 @@ class DemoSeeder extends Seeder
         string $username,
         string $name,
         string $lecturerNumber,
-        string $faculty,
+        int $facultyId,
         string $hashedPassword
     ): Lecturer {
         $user = User::updateOrCreate(
@@ -202,7 +212,7 @@ class DemoSeeder extends Seeder
             ['user_id' => $user->id],
             [
                 'lecturer_number' => $lecturerNumber,
-                'faculty' => $faculty,
+                'faculty_id' => $facultyId,
             ]
         );
     }
@@ -211,7 +221,7 @@ class DemoSeeder extends Seeder
         string $username,
         string $name,
         string $studentNumber,
-        string $studyProgram,
+        int $studyProgramId,
         int $cohortYear,
         string $hashedPassword
     ): Student {
@@ -229,7 +239,7 @@ class DemoSeeder extends Seeder
             ['user_id' => $user->id],
             [
                 'student_number' => $studentNumber,
-                'study_program' => $studyProgram,
+                'study_program_id' => $studyProgramId,
                 'cohort_year' => $cohortYear,
                 'max_credits' => 24,
             ]

@@ -19,7 +19,7 @@ class StoreStudentRequest extends FormRequest
             'password' => ['required', 'string', 'min:6', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
             'student_number' => ['required', 'string', 'max:30', 'unique:students,student_number'],
-            'study_program' => ['required', 'string', 'max:100'],
+            'study_program_id' => ['required', 'integer', 'exists:study_programs,id'],
             'cohort_year' => ['required', 'integer', 'min:2000', 'max:2100'],
             'max_credits' => ['sometimes', 'integer', 'min:12', 'max:24'],
         ];

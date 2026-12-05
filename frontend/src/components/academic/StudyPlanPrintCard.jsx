@@ -29,7 +29,7 @@ export function StudyPlanPrintCard({ studyPlan, semester, student, studentName }
           <time>{formatPrintDate()}</time>
         </div>
         <div className="krs-print-title">
-          <h1>Kartu Rencana Studi</h1>
+          <h1>Kartu Studi Tetap</h1>
           <p>{semester?.name || 'Semester'}</p>
         </div>
       </header>

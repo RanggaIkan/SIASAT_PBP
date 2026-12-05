@@ -5,15 +5,17 @@ import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 
 const ROUTE_TITLES = [
+  ['/admin/faculties', 'Manajemen Fakultas'],
+  ['/admin/study-programs', 'Manajemen Program Studi'],
   ['/admin/students', 'Manajemen Mahasiswa'],
   ['/admin/lecturers', 'Manajemen Dosen'],
   ['/admin/courses', 'Manajemen Mata Kuliah'],
-  ['/admin/semesters', 'Semester & Pengaturan KRS'],
+  ['/admin/semesters', 'Semester & Pengaturan KST'],
   ['/admin/classes', 'Manajemen Kelas Paralel'],
   ['/admin/transcripts', 'Monitoring KHS Mahasiswa'],
   ['/admin/audit-logs', 'Jejak Audit Sistem'],
   ['/student/krs', 'Ambil Mata Kuliah'],
-  ['/student/study-plan', 'Kartu Studi'],
+  ['/student/study-plan', 'Kartu Studi Tetap'],
   ['/student/assignments', 'Tugas'],
   ['/student/schedule', 'Jadwal Kuliah'],
   ['/student/attendance', 'Presensi Perkuliahan'],
