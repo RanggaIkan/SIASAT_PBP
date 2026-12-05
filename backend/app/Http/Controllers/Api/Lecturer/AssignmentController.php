@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Lecturer;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Lecturer\GradeAssignmentSubmissionRequest;
 use App\Http\Requests\Lecturer\StoreAssignmentRequest;
 use App\Http\Requests\Lecturer\UpdateAssignmentRequest;
 use App\Services\AssignmentService;
@@ -44,6 +45,14 @@ class AssignmentController extends Controller
         return ApiResponse::success(
             $this->assignmentService->update($request->user(), $assignmentId, $request->validated()),
             'Tugas berhasil diperbarui.'
+        );
+    }
+
+    public function grade(GradeAssignmentSubmissionRequest $request, int $submissionId): JsonResponse
+    {
+        return ApiResponse::success(
+            $this->assignmentService->grade($request->user(), $submissionId, $request->validated()),
+            'Nilai tugas berhasil disimpan.'
         );
     }
 

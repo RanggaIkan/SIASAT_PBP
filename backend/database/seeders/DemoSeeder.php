@@ -64,17 +64,22 @@ class DemoSeeder extends Seeder
             $if202 = Course::updateOrCreate(['course_code' => 'IF202'], ['course_name' => 'Pemrograman Berbasis Platform', 'credits' => 4, 'is_active' => true]);
             $if203 = Course::updateOrCreate(['course_code' => 'IF203'], ['course_name' => 'Jaringan Komputer', 'credits' => 3, 'is_active' => true]);
             $if204 = Course::updateOrCreate(['course_code' => 'IF204'], ['course_name' => 'Rekayasa Perangkat Lunak', 'credits' => 3, 'is_active' => true]);
+            $if205 = Course::updateOrCreate(['course_code' => 'IF205'], ['course_name' => 'Sistem Operasi', 'credits' => 3, 'is_active' => true]);
+            $if206 = Course::updateOrCreate(['course_code' => 'IF206'], ['course_name' => 'Interaksi Manusia dan Komputer', 'credits' => 3, 'is_active' => true]);
 
             $basisDataA = $this->seedClass($activeSemester->id, $if201->id, $dosen1->id, 'A', 'Monday', '08:00:00', '10:30:00', 'FTI-301', 30, 1);
             $basisDataB = $this->seedClass($activeSemester->id, $if201->id, $dosen1->id, 'B', 'Tuesday', '10:00:00', '12:30:00', 'FTI-302', 30, 1);
             $this->seedClass($activeSemester->id, $if202->id, $dosen2->id, 'A', 'Monday', '09:00:00', '11:30:00', 'FTI-303', 30, 0);
             $pbpB = $this->seedClass($activeSemester->id, $if202->id, $dosen2->id, 'B', 'Wednesday', '08:00:00', '11:00:00', 'FTI-303', 30, 1);
             $this->seedClass($activeSemester->id, $if203->id, $dosen2->id, 'A', 'Thursday', '13:00:00', '15:30:00', 'FTI-401', 30, 29);
-            $this->seedClass($activeSemester->id, $if204->id, $dosen1->id, 'A', 'Friday', '08:00:00', '10:30:00', 'FTI-301', 30, 0);
+            $jaringanB = $this->seedClass($activeSemester->id, $if203->id, $dosen2->id, 'B', 'Tuesday', '13:00:00', '15:30:00', 'FTI-401', 30, 1);
+            $rplA = $this->seedClass($activeSemester->id, $if204->id, $dosen1->id, 'A', 'Thursday', '08:00:00', '10:30:00', 'FTI-301', 30, 1);
+            $sistemOperasiA = $this->seedClass($activeSemester->id, $if205->id, $dosen1->id, 'A', 'Monday', '11:00:00', '13:30:00', 'FTI-302', 30, 1);
+            $imkA = $this->seedClass($activeSemester->id, $if206->id, $dosen2->id, 'A', 'Monday', '14:00:00', '16:30:00', 'FTI-303', 30, 1);
 
             $plan1 = StudyPlan::updateOrCreate(
                 ['student_id' => $student1->id, 'semester_id' => $activeSemester->id],
-                ['status' => 'confirmed', 'total_credits' => 7, 'confirmed_at' => $now]
+                ['status' => 'confirmed', 'total_credits' => 19, 'confirmed_at' => $now]
             );
 
             $plan1BasisDataA = StudyPlanItem::updateOrCreate(
@@ -85,6 +90,26 @@ class DemoSeeder extends Seeder
             $plan1PbpB = StudyPlanItem::updateOrCreate(
                 ['study_plan_id' => $plan1->id, 'course_id' => $if202->id],
                 ['course_class_id' => $pbpB->id]
+            );
+
+            StudyPlanItem::updateOrCreate(
+                ['study_plan_id' => $plan1->id, 'course_id' => $if203->id],
+                ['course_class_id' => $jaringanB->id]
+            );
+
+            StudyPlanItem::updateOrCreate(
+                ['study_plan_id' => $plan1->id, 'course_id' => $if204->id],
+                ['course_class_id' => $rplA->id]
+            );
+
+            StudyPlanItem::updateOrCreate(
+                ['study_plan_id' => $plan1->id, 'course_id' => $if205->id],
+                ['course_class_id' => $sistemOperasiA->id]
+            );
+
+            StudyPlanItem::updateOrCreate(
+                ['study_plan_id' => $plan1->id, 'course_id' => $if206->id],
+                ['course_class_id' => $imkA->id]
             );
 
             $plan2 = StudyPlan::updateOrCreate(

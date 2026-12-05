@@ -10,6 +10,7 @@ class StoreAssignmentRequest extends BaseLecturerRequest
             'title' => ['required', 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:5000'],
             'due_at' => ['required', 'date', 'after:now'],
+            'assessment_component_id' => ['nullable', 'integer'],
         ];
     }
 }

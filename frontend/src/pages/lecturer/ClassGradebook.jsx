@@ -67,7 +67,14 @@ export function ClassGradebook({ classId }) {
       setGradebook(data);
       setComponents(nextComponents);
       setGradingScale(nextScale);
-      setSetupComponents(nextComponents.map(({ name, weight }) => ({ name, weight: String(weight) })));
+      setSetupComponents(nextComponents.map(({ id, name, weight, assignment_id, assignment_title, has_scores }) => ({
+        id: id ?? null,
+        name,
+        weight: String(weight),
+        assignment_id: assignment_id ?? null,
+        assignment_title: assignment_title ?? null,
+        has_scores: Boolean(has_scores),
+      })));
       setSetupScale(nextScale.map(({ grade_letter, min_score }) => ({ grade_letter, min_score: String(min_score) })));
       setScoreDrafts(scoreDraftsOf(rows));
       setLetterDrafts(Object.fromEntries(rows.map((row) => [
@@ -142,7 +149,7 @@ export function ClassGradebook({ classId }) {
     setSuccess('');
     try {
       const response = await api.put(`/lecturer/classes/${classId}/grading-setup`, {
-        assessment_components: setupComponents.map((item) => ({ name: item.name.trim(), weight: Number(item.weight) })),
+        assessment_components: setupComponents.map((item) => ({ id: item.id, name: item.name.trim(), weight: Number(item.weight) })),
         grading_scale: setupScale.map((item) => ({ grade_letter: item.grade_letter, min_score: Number(item.min_score) })),
       });
       setGradebook(payloadOf(response));
@@ -307,7 +314,6 @@ export function ClassGradebook({ classId }) {
 
   const rows = gradebook?.participants || [];
   const configured = Boolean(gradebook?.grading_setup_configured);
-  const locked = Boolean(gradebook?.grading_setup_locked);
   const canPublish = rows.length > 0 && rows.every((row) => row.grade?.is_published || totals[row.student_id]?.complete);
 
   return (
@@ -333,34 +339,35 @@ export function ClassGradebook({ classId }) {
               <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#64748B]">
                 Ambang A <strong className="ml-1 font-mono text-[#1E293B]">{setupScale.find((range) => range.grade_letter === 'A')?.min_score}</strong>
               </span>
-              <LoadingButton variant="secondary" disabled={locked} onClick={() => setSetupOpen(true)}>
+              <LoadingButton variant="secondary" onClick={() => setSetupOpen(true)}>
                 Ubah Skema
               </LoadingButton>
             </div>
           </div>
         ) : (
           <div className="space-y-5">
-            {locked && <AlertBanner variant="info" message="Skema terkunci karena dosen sudah mulai memasukkan nilai komponen." />}
+            {gradebook?.participants?.some((row) => row.grade?.is_published) && <AlertBanner variant="info" message="Bobot baru berlaku untuk nilai draft. Nilai terpublikasi perlu direvisi agar ikut berubah." />}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold text-[#1E293B]">Komponen</h3>
                 <span className={`text-xs font-mono ${setupWeightTotal === 100 ? 'text-[#047857]' : 'text-[#BE123C]'}`}>Total bobot {setupWeightTotal}%</span>
               </div>
               {setupComponents.map((component, index) => (
-                <div key={index} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
+                <div key={component.id ?? `new-${index}`} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
+                  <div className="min-w-0 space-y-1">
                   <input
                     aria-label={`Nama komponen ${index + 1}`}
                     value={component.name}
-                    disabled={locked}
                     onChange={(event) => setSetupComponents((prev) => prev.map((item, i) => i === index ? { ...item, name: event.target.value } : item))}
                     className="h-10 min-w-0 rounded-lg border border-slate-200 px-3 text-sm focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 disabled:bg-slate-50"
                   />
+                    {component.assignment_id && <p className="text-xs text-[#64748B]">Tugas: {component.assignment_title}</p>}
+                  </div>
                   <div className="relative">
                     <input
                       aria-label={`Bobot ${component.name || index + 1}`}
                       type="number" min="0.01" max="100" step="0.01"
                       value={component.weight}
-                      disabled={locked}
                       onKeyDown={(event) => preventInvalidNumericKey(event, { allowDecimal: true })}
                       onPaste={(event) => preventInvalidNumericPaste(event, { allowDecimal: true })}
                       onChange={(event) => setSetupComponents((prev) => prev.map((item, i) => i === index ? { ...item, weight: event.target.value } : item))}
@@ -368,12 +375,12 @@ export function ClassGradebook({ classId }) {
                     />
                     <span className="pointer-events-none absolute right-2 top-2.5 text-xs text-[#64748B]">%</span>
                   </div>
-                  <button type="button" aria-label={`Hapus ${component.name || 'komponen'}`} disabled={locked || setupComponents.length <= 1} onClick={() => setSetupComponents((prev) => prev.filter((_, i) => i !== index))} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40">
+                  <button type="button" aria-label={`Hapus ${component.name || 'komponen'}`} title={component.assignment_id ? 'Hapus tugas ini terlebih dahulu.' : component.has_scores ? 'Komponen sudah memiliki nilai.' : undefined} disabled={setupComponents.length <= 1 || Boolean(component.assignment_id) || component.has_scores} onClick={() => setSetupComponents((prev) => prev.filter((_, i) => i !== index))} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               ))}
-              <LoadingButton variant="secondary" icon={Plus} disabled={locked || setupComponents.length >= 20} onClick={() => setSetupComponents((prev) => [...prev, { name: `Tugas ${prev.length + 1}`, weight: '1' }])}>
+              <LoadingButton variant="secondary" icon={Plus} disabled={setupComponents.length >= 20} onClick={() => setSetupComponents((prev) => [...prev, { id: null, name: `Tugas ${prev.length + 1}`, weight: '1', assignment_id: null, assignment_title: null, has_scores: false }])}>
                 Tambah Komponen
               </LoadingButton>
             </div>
@@ -388,7 +395,7 @@ export function ClassGradebook({ classId }) {
                       aria-label={`Nilai minimum ${range.grade_letter}`}
                       type="number" min="0" max="100" step="0.01"
                       value={range.min_score}
-                      disabled={locked || range.grade_letter === 'E'}
+                      disabled={range.grade_letter === 'E'}
                       onKeyDown={(event) => preventInvalidNumericKey(event, { allowDecimal: true })}
                       onPaste={(event) => preventInvalidNumericPaste(event, { allowDecimal: true })}
                       onChange={(event) => setSetupScale((prev) => prev.map((item, i) => i === index ? { ...item, min_score: event.target.value } : item))}
@@ -399,12 +406,12 @@ export function ClassGradebook({ classId }) {
               </div>
             </div>
 
-            {!locked && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
               {configured && <LoadingButton variant="secondary" onClick={() => setSetupOpen(false)}>Batal</LoadingButton>}
               <LoadingButton variant="primary" icon={Save} loading={savingSetup} disabled={savingSetup || invalidSetup || setupWeightTotal !== 100} onClick={handleSaveSetup}>
                 Simpan Skema
               </LoadingButton>
-            </div>}
+            </div>
           </div>
         )}
       </Card>
@@ -414,7 +421,9 @@ export function ClassGradebook({ classId }) {
       ) : rows.length === 0 ? (
         <Card><EmptyState title="Belum ada peserta" description="Belum ada mahasiswa terkonfirmasi untuk dinilai di kelas ini." /></Card>
       ) : (
-        <Card title="Nilai Mahasiswa" subtitle="Nilai akhir dihitung dari bobot setiap komponen." padding="p-0">
+        <Card title="Nilai Mahasiswa" subtitle={components.some((component) => component.assignment_id)
+          ? 'Nilai akhir dihitung dari bobot. Komponen bertaut tugas mengikuti nilai tugas; komponen lain tetap dapat diisi manual.'
+          : 'Nilai akhir dihitung dari bobot setiap komponen.'} padding="p-0">
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-[#64748B]">
@@ -484,10 +493,12 @@ export function ClassGradebook({ classId }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {components.map((component) => {
               const value = scoreDrafts[scoreEntryTarget?.student_id]?.[component.id] ?? '';
+              const componentScore = scoreEntryTarget?.assessment_scores?.find((item) => String(item.assessment_component_id) === String(component.id));
+              const syncedFromAssignment = Boolean(componentScore?.synced_from_assignment);
               const invalid = value.trim() !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100);
               return <label key={component.id} className="space-y-1 text-sm font-medium text-[#334155]">
                 <span>{component.name} <span className="font-mono text-xs text-[#64748B]">({component.weight}%)</span></span>
-                <input type="number" min="0" max="100" step="0.01" aria-label={`${component.name}, ${scoreEntryTarget?.name}`} value={value} onKeyDown={(event) => preventInvalidNumericKey(event, { allowDecimal: true })} onPaste={(event) => preventInvalidNumericPaste(event, { allowDecimal: true })} onChange={(event) => setScoreDrafts((prev) => ({ ...prev, [scoreEntryTarget.student_id]: { ...prev[scoreEntryTarget.student_id], [component.id]: event.target.value } }))} className={`h-10 w-full rounded-lg border px-3 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 ${invalid ? 'border-rose-400' : 'border-slate-200 focus:border-[#4F46E5]'}`} />
+                <input type="number" min="0" max="100" step="0.01" disabled={syncedFromAssignment} aria-label={`${component.name}, ${scoreEntryTarget?.name}`} value={value} onKeyDown={(event) => preventInvalidNumericKey(event, { allowDecimal: true })} onPaste={(event) => preventInvalidNumericPaste(event, { allowDecimal: true })} onChange={(event) => setScoreDrafts((prev) => ({ ...prev, [scoreEntryTarget.student_id]: { ...prev[scoreEntryTarget.student_id], [component.id]: event.target.value } }))} className={`h-10 w-full rounded-lg border px-3 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 disabled:cursor-not-allowed disabled:bg-slate-50 ${invalid ? 'border-rose-400' : 'border-slate-200 focus:border-[#4F46E5]'}`} />
                 {invalid && <span className="block text-xs font-normal text-rose-700">Masukkan nilai 0–100.</span>}
               </label>;
             })}

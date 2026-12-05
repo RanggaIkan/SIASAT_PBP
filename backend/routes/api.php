@@ -110,6 +110,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/classes/{classId}/assignments', [LecturerAssignmentController::class, 'store']);
         Route::put('/assignments/{assignmentId}', [LecturerAssignmentController::class, 'update']);
         Route::delete('/assignments/{assignmentId}', [LecturerAssignmentController::class, 'destroy']);
+        Route::put('/assignment-submissions/{submissionId}/grade', [LecturerAssignmentController::class, 'grade']);
 
         Route::get('/classes/{classId}/sessions', [ClassSessionController::class, 'index']);
         Route::post('/classes/{classId}/sessions', [ClassSessionController::class, 'store']);

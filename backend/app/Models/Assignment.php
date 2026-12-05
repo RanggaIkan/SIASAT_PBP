@@ -13,6 +13,7 @@ class Assignment extends Model
 
     protected $fillable = [
         'course_class_id',
+        'assessment_component_id',
         'title',
         'description',
         'due_at',
@@ -26,6 +27,11 @@ class Assignment extends Model
     public function courseClass(): BelongsTo
     {
         return $this->belongsTo(CourseClass::class);
+    }
+
+    public function assessmentComponent(): BelongsTo
+    {
+        return $this->belongsTo(AssessmentComponent::class);
     }
 
     public function submissions(): HasMany

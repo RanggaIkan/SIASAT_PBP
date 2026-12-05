@@ -3,10 +3,16 @@
 namespace App\Services;
 
 use App\Models\Assignment;
+use App\Models\AssignmentSubmission;
+use App\Models\AssessmentComponent;
+use App\Models\AssessmentScore;
 use App\Models\CourseClass;
+use App\Models\Grade;
+use App\Models\StudyPlanItem;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
 
 class AssignmentService
 {
@@ -16,6 +22,18 @@ class AssignmentService
 
         return [
             'course_class' => $courseClass,
+            'assessment_components' => AssessmentComponent::query()
+                ->where('course_class_id', $courseClass->id)
+                ->with('assignment:id,assessment_component_id,title')
+                ->orderBy('position')
+                ->get(['id', 'course_class_id', 'name', 'weight', 'position'])
+                ->map(fn (AssessmentComponent $component) => [
+                    'id' => $component->id,
+                    'name' => $component->name,
+                    'weight' => (float) $component->weight,
+                    'assignment_id' => $component->assignment?->id,
+                    'assignment_title' => $component->assignment?->title,
+                ])->all(),
             'assignments' => Assignment::query()
                 ->with(['submissions.student.user'])
                 ->where('course_class_id', $courseClass->id)
@@ -28,7 +46,11 @@ class AssignmentService
     {
         $courseClass = $this->findClassAndAuthorize($user, $classId);
 
-        return $courseClass->assignments()->create($data);
+        return DB::transaction(function () use ($courseClass, $data) {
+            $this->validateComponentSelection($courseClass, $data['assessment_component_id'] ?? null);
+
+            return $courseClass->assignments()->create($data);
+        });
     }
 
     public function update(User $user, int $assignmentId, array $data): Assignment
@@ -39,7 +61,18 @@ class AssignmentService
         }
 
         $this->findClassAndAuthorize($user, (int) $assignment->course_class_id);
-        $assignment->update($data);
+
+        DB::transaction(function () use ($assignment, $data) {
+            $componentId = $data['assessment_component_id'] ?? null;
+            if ((int) ($componentId ?? 0) !== (int) ($assignment->assessment_component_id ?? 0)) {
+                if ($assignment->submissions()->whereNotNull('score')->exists()) {
+                    ApiResponse::throwError('ASSIGNMENT_COMPONENT_LOCKED', 'Komponen tidak dapat diganti setelah tugas memiliki nilai. Ubah bobot atau nilainya melalui Penilaian Kelas.', 409);
+                }
+                $this->validateComponentSelection($assignment->courseClass, $componentId, (int) $assignment->id);
+            }
+
+            $assignment->update($data);
+        });
 
         return $assignment->fresh();
     }
@@ -53,6 +86,58 @@ class AssignmentService
 
         $this->findClassAndAuthorize($user, (int) $assignment->course_class_id);
         $assignment->delete();
+    }
+
+    public function grade(User $user, int $submissionId, array $data): AssignmentSubmission
+    {
+        $submission = AssignmentSubmission::query()
+            ->with('assignment')
+            ->find($submissionId);
+
+        if (! $submission) {
+            ApiResponse::throwError('RESOURCE_NOT_FOUND', 'Pengumpulan tugas tidak ditemukan.', 404);
+        }
+
+        $this->findClassAndAuthorize($user, (int) $submission->assignment->course_class_id);
+
+        return DB::transaction(function () use ($user, $submission, $data) {
+            $assignment = $submission->assignment;
+            $componentId = $assignment->assessment_component_id;
+            $studyPlanItem = null;
+            if ($componentId) {
+                $studyPlanItem = StudyPlanItem::query()
+                    ->where('course_class_id', $assignment->course_class_id)
+                    ->whereHas('studyPlan', fn ($query) => $query
+                        ->where('student_id', $submission->student_id)
+                        ->where('status', 'confirmed'))
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $studyPlanItem) {
+                    ApiResponse::throwError('ASSIGNMENT_COMPONENT_SYNC_FAILED', 'Pengumpulan ini tidak lagi memiliki KRS terkonfirmasi pada kelasnya.', 409);
+                }
+
+                if (Grade::query()->where('study_plan_item_id', $studyPlanItem->id)->where('is_published', true)->exists()) {
+                    ApiResponse::throwError('PUBLISHED_GRADE_LOCKED', 'Nilai akhir sudah dipublikasikan. Revisi komponen dilakukan melalui Penilaian Kelas.', 409);
+                }
+            }
+
+            $submission->update([
+                'score' => $data['score'],
+                'feedback' => $data['feedback'] ?? null,
+                'graded_by' => $user->id,
+                'graded_at' => now(),
+            ]);
+
+            if ($componentId && $studyPlanItem) {
+                AssessmentScore::query()->updateOrCreate(
+                    ['assessment_component_id' => $componentId, 'study_plan_item_id' => $studyPlanItem->id],
+                    ['score' => round((float) $data['score'], 2), 'updated_by' => $user->id]
+                );
+            }
+
+            return $submission->fresh();
+        });
     }
 
     public function studentIndex(User $user): array
@@ -98,10 +183,52 @@ class AssignmentService
             ApiResponse::throwError('ASSIGNMENT_DEADLINE_PASSED', 'Tenggat tugas sudah lewat.', 422);
         }
 
-        $assignment->submissions()->updateOrCreate(
-            ['student_id' => $student->id],
-            ['drive_url' => $driveUrl]
-        );
+        DB::transaction(function () use ($assignment, $student, $driveUrl) {
+            $submission = $assignment->submissions()
+                ->where('student_id', $student->id)
+                ->lockForUpdate()
+                ->first();
+            $isNewSubmission = ! $submission;
+            $linkChanged = $isNewSubmission || $submission->drive_url !== $driveUrl;
+
+            if (! $linkChanged) {
+                return;
+            }
+
+            $studyPlanItem = null;
+            if ($assignment->assessment_component_id) {
+                $studyPlanItem = StudyPlanItem::query()
+                    ->where('course_class_id', $assignment->course_class_id)
+                    ->whereHas('studyPlan', fn ($query) => $query
+                        ->where('student_id', $student->id)
+                        ->where('status', 'confirmed'))
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($studyPlanItem && Grade::query()
+                    ->where('study_plan_item_id', $studyPlanItem->id)
+                    ->where('is_published', true)
+                    ->exists()) {
+                    ApiResponse::throwError('PUBLISHED_GRADE_LOCKED', 'KRS sudah memiliki nilai akhir terpublikasi. Perubahan pengumpulan tidak dapat menghapus nilai yang sudah final.', 409);
+                }
+            }
+
+            $submission ??= $assignment->submissions()->make(['student_id' => $student->id]);
+            $submission->fill([
+                'drive_url' => $driveUrl,
+                'score' => null,
+                'feedback' => null,
+                'graded_by' => null,
+                'graded_at' => null,
+            ])->save();
+
+            if ($assignment->assessment_component_id && $studyPlanItem) {
+                AssessmentScore::query()
+                    ->where('assessment_component_id', $assignment->assessment_component_id)
+                    ->where('study_plan_item_id', $studyPlanItem->id)
+                    ->delete();
+            }
+        });
 
         return $assignment->load(['submissions' => fn ($query) => $query->where('student_id', $student->id)]);
     }
@@ -122,5 +249,33 @@ class AssignmentService
         }
 
         return $courseClass;
+    }
+
+    private function validateComponentSelection(CourseClass $courseClass, mixed $componentId, ?int $ignoreAssignmentId = null): void
+    {
+        if ($componentId === null || $componentId === '') {
+            return;
+        }
+
+        $component = AssessmentComponent::query()
+            ->where('course_class_id', $courseClass->id)
+            ->lockForUpdate()
+            ->find((int) $componentId);
+        if (! $component) {
+            ApiResponse::throwError('VALIDATION_ERROR', 'Komponen nilai bukan bagian dari kelas ini.', 422, [
+                'assessment_component_id' => ['Pilih komponen nilai dari kelas ini.'],
+            ]);
+        }
+
+        $alreadyUsed = Assignment::query()
+            ->where('assessment_component_id', $component->id)
+            ->when($ignoreAssignmentId, fn ($query) => $query->where('id', '!=', $ignoreAssignmentId))
+            ->exists();
+        if ($alreadyUsed) {
+            ApiResponse::throwError('ASSESSMENT_COMPONENT_ALREADY_LINKED', 'Komponen ini sudah dipakai tugas lain.', 422, [
+                'assessment_component_id' => ['Pilih komponen nilai lain.'],
+            ]);
+        }
+
     }
 }
