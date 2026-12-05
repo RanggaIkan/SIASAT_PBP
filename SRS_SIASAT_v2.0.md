@@ -4,7 +4,7 @@
 
 | Informasi Dokumen | Keterangan |
 | :--- | :--- |
-| **Versi** | `2.3` — Baseline kebutuhan SIASAT, termasuk tugas kelas, pengumpulan link proyek, dan penghapusan aman data master tanpa menghapus data akademik yang sedang digunakan. |
+| **Versi** | `2.4` — Baseline kebutuhan SIASAT, termasuk penghapusan aman data master dan penilaian tugas mahasiswa. |
 | **Tanggal** | 19 November 2026 |
 | **Status** | Final Production-Ready Baseline (Acuan Implementasi & Pengujian). |
 | **Platform** | Aplikasi Web (*Single Page Application* + *RESTful API*) |
@@ -26,6 +26,7 @@
 | **2.1** | 4 Desember 2026 | Sinkronisasi rancangan tugas kelas: penambahan `FR-33`, `BR-23`, `UC-08`, endpoint tugas dosen/mahasiswa, tabel `assignments`, pembatasan akses ke peserta KRS Final, dan tautan Drive pengumpulan. Model data diperbarui untuk tabel penilaian dan pembukaan kelas KRS. |
 | **2.2** | 4 Desember 2026 | Tugas memakai tenggat tanggal dan jam WIB yang harus di masa depan. Mahasiswa mengirim link Drive proyek; dosen melihat pengumpulan per mahasiswa. Penambahan tabel `assignment_submissions` dan endpoint pengiriman link. |
 | **2.3** | 4 Desember 2026 | Penambahan operasi hapus data master akademik dengan konfirmasi dan validasi referensi; semester aktif, kelas pada semester aktif/berriwayat, serta mata kuliah yang dipakai kelas atau KRS dilindungi dari penghapusan. |
+| **2.4** | 5 Desember 2026 | Dosen dapat memberi dan memperbarui nilai tugas (0–100) beserta umpan balik. Mahasiswa dapat melihat nilai dan umpan balik untuk pengumpulan miliknya. Perubahan link proyek menghapus penilaian sebelumnya agar dinilai ulang. |
 
 ---
 
@@ -265,7 +266,7 @@ Sistem memiliki tepat **tiga peran pengguna (`users.role`)**: **Admin Akademik (
 
 ## 4. Kebutuhan Fungsional
 
-Seluruh kebutuhan fungsional disusun berurutan dari `FR-01` hingga `FR-32` tanpa nomor yang terlewat, dilengkapi referensi silang ke Draf `v0.1`.
+Seluruh kebutuhan fungsional disusun berurutan dari `FR-01` hingga `FR-33` tanpa nomor yang terlewat, dilengkapi referensi silang ke Draf `v0.1`.
 
 | ID | Ref v0.1 | Fitur | Spesifikasi Kebutuhan Fungsional |
 | :--- | :---: | :--- | :--- |
@@ -301,7 +302,7 @@ Seluruh kebutuhan fungsional disusun berurutan dari `FR-01` hingga `FR-32` tanpa
 | **FR-30** | `FR-12` | Penampilan KHS & Daftar Semester | Mahasiswa (dan Admin untuk monitoring) dapat memilih semester untuk melihat Kartu Hasil Studi (KHS). KHS hanya menampilkan nilai mata kuliah yang telah berstatus `is_published = true` beserta perhitungan IPS semester. |
 | **FR-31** | Tambahan Standar | Pencatatan & Pembacaan Audit Log | Sistem mencatat setiap peristiwa kritis ke tabel `audit_logs` dan menyediakan endpoint bagi Admin Akademik untuk menelusuri riwayat audit terbaru. |
 | **FR-32** | Tambahan Standar | Database Seeder (`InitialSeeder` & `DemoSeeder`) | Sistem menyediakan seeder Laravel via CLI yang bersifat *idempotent*, menyimpan password dengan *bcrypt*, dan menolak pembuatan data demo pada environment `production`. |
-| **FR-33** | Tambahan Tugas Rancang 2026 | Pengelolaan dan Pengumpulan Tugas | Dosen dapat mengelola tugas pada kelas yang diampu dengan judul, deskripsi, serta tenggat tanggal dan jam di masa depan. Mahasiswa dengan KRS Final dapat mengirim atau memperbarui link HTTPS Google Drive/Docs proyek sebelum tenggat. Dosen dapat membuka link pengumpulan setiap mahasiswa pada kelas yang diampu. |
+| **FR-33** | Tambahan Tugas Rancang 2026 | Pengelolaan, Pengumpulan, dan Penilaian Tugas | Dosen dapat mengelola tugas pada kelas yang diampu dengan judul, deskripsi, serta tenggat tanggal dan jam di masa depan. Mahasiswa dengan KRS Final dapat mengirim atau memperbarui link HTTPS Google Drive/Docs proyek sebelum tenggat. Dosen dapat membuka link pengumpulan setiap mahasiswa, memberi atau memperbarui nilai 0–100 dan umpan balik opsional. Mahasiswa dapat melihat nilai serta umpan balik untuk pengumpulannya sendiri. |
 
 ---
 
@@ -412,6 +413,8 @@ Setiap eksekusi aksi berikut wajib menulis catatan ke tabel `audit_logs` di dala
 2. Hanya dosen yang tercatat sebagai pengampu kelas terkait yang boleh membuat, melihat, mengubah, atau menghapus tugas kelas tersebut.
 3. Mahasiswa hanya dapat melihat dan mengumpulkan tugas pada kelas yang tercantum di KRS Final miliknya. Link proyek hanya menerima URL HTTPS dari `drive.google.com` atau `docs.google.com`; mahasiswa dapat membuat atau memperbarui link sampai tenggat.
 4. Dosen pengampu dapat melihat nama peserta dan link proyek yang dikirim untuk setiap tugas di kelasnya.
+5. Dosen pengampu kelas dapat memberi atau memperbarui nilai numerik `0–100` dan umpan balik opsional untuk setiap pengumpulan. Mahasiswa hanya menerima nilai dan umpan balik untuk pengumpulannya sendiri.
+6. Jika mahasiswa mengganti link proyek sebelum tenggat, nilai dan umpan balik sebelumnya dikosongkan dan pengumpulan kembali menunggu penilaian.
 
 ### BR-24 — Penghapusan Aman Data Master Akademik
 1. Operasi hapus data master harus menampilkan konfirmasi di antarmuka dan tetap divalidasi di backend. Jika data masih dipakai, backend menolak dengan `409 Conflict` dan kode `MASTER_RECORD_IN_USE`.
@@ -444,7 +447,7 @@ Model data implementasi SIASAT terdiri atas **18 tabel aplikasi relasional** dal
 | 15 | **`grade_scale_ranges`** | `GradeScaleRange` | Rentang konversi skor ke nilai huruf dan poin per kelas. |
 | 16 | **`semester_available_classes`** | Pivot (`Semester` ↔ `CourseClass`) | Kelas paralel yang dibuka admin untuk dipilih pada KRS. |
 | 17 | **`assignments`** | `Assignment` | Tugas kelas beserta tenggat. |
-| 18 | **`assignment_submissions`** | `AssignmentSubmission` | Link proyek Drive yang dikirim setiap mahasiswa untuk tugas. |
+| 18 | **`assignment_submissions`** | `AssignmentSubmission` | Link proyek Drive, nilai tugas, umpan balik, dan waktu penilaian mahasiswa. |
 
 *(Catatan: Laravel juga menyertakan tabel bawaan `personal_access_tokens` milik Laravel Sanctum untuk manajemen token autentikasi API).*
 
@@ -628,6 +631,10 @@ erDiagram
         bigint assignment_id FK
         bigint student_id FK
         string drive_url
+        decimal score
+        text feedback
+        bigint graded_by FK
+        timestamp graded_at
     }
 ```
 
@@ -864,6 +871,10 @@ Fungsi: Menyimpan link proyek Drive dari mahasiswa untuk setiap tugas.
 | `assignment_id` | `BIGINT UNSIGNED` | FK, unik gabungan | Ya | Tugas yang dikumpulkan; dihapus bersama tugas. |
 | `student_id` | `BIGINT UNSIGNED` | FK, unik gabungan | Ya | Mahasiswa pemilik pengumpulan; satu link per mahasiswa per tugas. |
 | `drive_url` | `VARCHAR(2048)` | — | Ya | Link HTTPS Google Drive/Docs ke proyek mahasiswa. |
+| `score` | `DECIMAL(5,2)` | — | Tidak | Nilai tugas 0–100; `null` jika belum dinilai atau link proyek berubah. |
+| `feedback` | `TEXT` | — | Tidak | Umpan balik dosen untuk mahasiswa. |
+| `graded_by` | `BIGINT UNSIGNED` | FK | Tidak | Akun dosen yang terakhir memberi nilai; menjadi `null` jika akun dihapus. |
+| `graded_at` | `TIMESTAMP` | — | Tidak | Waktu penilaian terakhir. |
 | `created_at`, `updated_at` | `TIMESTAMP` | — | Ya | Waktu kirim dan pembaruan link. |
 
 ### 6.4 Relasi Antartabel dan Kebijakan Referensial (`ON DELETE`)
@@ -892,6 +903,7 @@ Fungsi: Menyimpan link proyek Drive dari mahasiswa untuk setiap tugas.
 | `course_classes` | `assignments` | `1 : N` | `assignments.course_class_id` | `RESTRICT` |
 | `assignments` | `assignment_submissions` | `1 : N` | `assignment_submissions.assignment_id` | `CASCADE` |
 | `students` | `assignment_submissions` | `1 : N` | `assignment_submissions.student_id` | `CASCADE` |
+| `users` | `assignment_submissions` | `1 : N` | `assignment_submissions.graded_by` | `SET NULL` |
 | `semesters` | `semester_available_classes` | `1 : N` | `semester_available_classes.semester_id` | `CASCADE` |
 | `course_classes` | `semester_available_classes` | `1 : N` | `semester_available_classes.course_class_id` | `CASCADE` |
 
@@ -1322,7 +1334,7 @@ flowchart TD
 | **AT-07** | **Penolakan Penurunan Kuota di Bawah `enrolled_count` & Perubahan Jadwal Kelas Aktif**<br>(`FR-11`, `BR-18`) | 1. Pastikan kelas *Basis Data A* memiliki `enrolled_count = 15` dan `quota = 30`.<br>2. Sebagai Admin, kirim `PUT /api/admin/classes/{id}` dengan `quota = 10`.<br>3. Kirim `PUT /api/admin/classes/{id}` dengan mengubah `day_of_week` dari `Monday` ke `Wednesday`. | - Kedua request ditolak oleh backend dengan kode HTTP `409 Conflict`.<br>- Data `quota` dan jadwal kelas di database tetap utuh. |
 | **AT-08** | **Validasi Konflik Input Nilai, Kelengkapan Publikasi & Revisi Teraudit**<br>(`FR-27`–`FR-29`, `BR-13`, `BR-14`) | 1. Dosen mengirim input nilai `score = 90.00` (setara `A`) disertai `grade_letter = "C"`.<br>2. Pada kelas dengan 10 peserta, dosen baru mengisi nilai 9 peserta (1 peserta belum dinilai), lalu menekan **Publikasikan Nilai Kelas**.<br>3. Lengkapi nilai ke-10 peserta, publikasikan kelas, lalu ubah nilai salah satu peserta tanpa `revision_reason` dan dengan `revision_reason`. | - Pada langkah 1, sistem menetapkan `grade_letter = "A"` dan `grade_point = 4.00` mengikuti `score = 90.00` sebagai sumber kebenaran utama.<br>- Pada langkah 2, publikasi ditolak dengan `422 Unprocessable Entity` dan mencantumkan 1 mahasiswa yang belum dinilai.<br>- Pada langkah 3, revisi tanpa alasan ditolak (`422`), sedangkan revisi dengan alasan berhasil dan tercatat di `audit_logs`. |
 | **AT-09** | **Syarat Hapus Pertemuan & Pembukaan Ulang Presensi**<br>(`FR-21`, `FR-22`, `BR-10`, `BR-20`) | 1. Dosen membuat Pertemuan 1 (`not_opened`), lalu mengubahnya menjadi `open` dan `closed`.<br>2. Dosen mencoba menghapus (`DELETE`) Pertemuan 1.<br>3. Dosen membuka ulang (`PATCH` status ke `open` dengan `reason`) Pertemuan 1. | - Penghapusan Pertemuan 1 yang sudah `closed` ditolak dengan `409 Conflict`.<br>- Pembukaan ulang berhasil mengubah status ke `open`, mempertahankan data `attendances` yang sudah ada, dan menambah 1 baris di `audit_logs`. |
-| **AT-10** | **Pengelolaan Tugas dan Pengumpulan Link Proyek**<br>(`FR-33`, `BR-23`) | 1. Dosen membuat tugas dengan tenggat masa depan, lalu mencoba tanggal lampau.<br>2. Mahasiswa peserta mengirim link Drive proyek; mahasiswa nonpeserta mencoba mengirim link.<br>3. Dosen membuka daftar pengumpulan tugas.<br>4. Mahasiswa mencoba mengirim link setelah tenggat dan URL non-Google. | - Tenggat lampau ditolak; tugas tampil dengan tanggal dan jam WIB.<br>- Link peserta tersimpan dan dapat dibuka dosen pengampu; nonpeserta ditolak.<br>- Pengiriman setelah tenggat dan URL non-Google ditolak `422`. |
+| **AT-10** | **Pengelolaan, Pengumpulan, dan Penilaian Tugas**<br>(`FR-33`, `BR-23`) | 1. Dosen membuat tugas dengan tenggat masa depan, lalu mencoba tanggal lampau.<br>2. Mahasiswa peserta mengirim link Drive proyek; mahasiswa nonpeserta mencoba mengirim link.<br>3. Dosen membuka pengumpulan, memberi nilai dan umpan balik; mahasiswa memeriksa hasilnya.<br>4. Mahasiswa mengubah link proyek sebelum tenggat; dosen mencoba nilai di luar rentang 0–100.<br>5. Mahasiswa mencoba mengirim link setelah tenggat dan URL non-Google. | - Tenggat lampau ditolak; tugas tampil dengan tanggal dan jam WIB.<br>- Link peserta tersimpan dan dapat dibuka dosen pengampu; nonpeserta ditolak.<br>- Nilai dan umpan balik tampil pada pengumpulan mahasiswa yang bersangkutan saja.<br>- Perubahan link menghapus nilai lama; nilai di luar rentang ditolak.<br>- Pengiriman setelah tenggat dan URL non-Google ditolak `422`. |
 
 ---
 
@@ -1432,7 +1444,7 @@ Seluruh endpoint menggunakan prefix `/api` dan mengembalikan format JSON. Selain
 #### 3. Modul Mahasiswa (`/api/student`)
 | Method & URI Endpoint | Role | Fungsi Utama & Aturan Validasi |
 | :--- | :---: | :--- |
-| `GET /api/student/assignments` | `student` | Menampilkan tugas dari kelas yang diikuti mahasiswa melalui KRS Final (`FR-33`, `BR-23`). |
+| `GET /api/student/assignments` | `student` | Menampilkan tugas dari kelas KRS Final beserta link, nilai, dan umpan balik hanya untuk pengumpulan mahasiswa tersebut (`FR-33`, `BR-23`). |
 | `PUT /api/student/assignments/{assignmentId}/submission` | `student` | Mengirim atau memperbarui link proyek Google Drive sendiri sebelum tenggat; memverifikasi peserta KRS Final (`FR-33`, `BR-23`). |
 | `GET /api/student/semesters` | `student` | Menampilkan daftar semester untuk filter KHS dan informasi periode KRS aktif (`FR-12`, `FR-30`). |
 | `GET /api/student/classes` | `student` | Menampilkan katalog kelas paralel yang ditawarkan pada semester aktif (`FR-12`). |
@@ -1453,6 +1465,7 @@ Seluruh endpoint menggunakan prefix `/api` dan mengembalikan format JSON. Selain
 | `POST /api/lecturer/classes/{classId}/assignments` | `lecturer` | Membuat tugas berisi judul, deskripsi, tanggal dan jam tenggat di masa depan; memverifikasi kepemilikan kelas (`FR-33`, `BR-23`). |
 | `PUT /api/lecturer/assignments/{assignmentId}` | `lecturer` | Memperbarui tugas hanya jika dosen mengampu kelas tugas tersebut (`FR-33`, `BR-23`). |
 | `DELETE /api/lecturer/assignments/{assignmentId}` | `lecturer` | Menghapus tugas hanya jika dosen mengampu kelas tugas tersebut (`FR-33`, `BR-23`). |
+| `PUT /api/lecturer/assignment-submissions/{submissionId}/grade` | `lecturer` | Memberi atau memperbarui nilai 0–100 dan umpan balik pengumpulan hanya jika dosen mengampu kelas terkait (`FR-33`, `BR-23`). |
 | `GET /api/lecturer/classes/{classId}/sessions` | `lecturer` | Menampilkan daftar seluruh sesi pertemuan pada kelas yang diampu (`FR-19`, `NFR-01`). |
 | `POST /api/lecturer/classes/{classId}/sessions` | `lecturer` | Membuat pertemuan baru dengan `session_number` urut otomatis per kelas dan status awal `not_opened` (`FR-19`, `FR-20`). |
 | `PUT /api/lecturer/sessions/{sessionId}` | `lecturer` | Memperbarui `session_date` dan `topic` pertemuan pada kelas yang diampu (`FR-21`). |
@@ -1597,7 +1610,7 @@ Tabel berikut memetakan setiap Kebutuhan Fungsional (`FR-01` s/d `FR-33`) ke Atu
 | **FR-30** | Penampilan KHS & Perhitungan IPS | `BR-14`..`BR-16` | `UC-07` | `GET /api/student/transcript`, `GET /api/admin/students/{studentId}/transcript` | `AT-04` |
 | **FR-31** | Pencatatan & Pembacaan Audit Log | `BR-22` | `UC-01`..`UC-06` | `GET /api/admin/audit-logs` | `AT-08`, `AT-09` |
 | **FR-32** | Database Seeder (`Initial` & `Demo`) | `BR-02`, `BR-19` | `UC-00`..`UC-07` | CLI Artisan `php artisan db:seed` | `AT-01`..`AT-09` |
-| **FR-33** | Pengelolaan dan Pengumpulan Tugas | `BR-23` | `UC-08` | `GET /api/lecturer/classes/{classId}/assignments`, `POST /api/lecturer/classes/{classId}/assignments`, `PUT/DELETE /api/lecturer/assignments/{assignmentId}`, `GET /api/student/assignments`, `PUT /api/student/assignments/{assignmentId}/submission` | `AT-10` |
+| **FR-33** | Pengelolaan, Pengumpulan, dan Penilaian Tugas | `BR-23` | `UC-08` | `GET /api/lecturer/classes/{classId}/assignments`, `POST /api/lecturer/classes/{classId}/assignments`, `PUT/DELETE /api/lecturer/assignments/{assignmentId}`, `PUT /api/lecturer/assignment-submissions/{submissionId}/grade`, `GET /api/student/assignments`, `PUT /api/student/assignments/{assignmentId}/submission` | `AT-10` |
 
 ---
 

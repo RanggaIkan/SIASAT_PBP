@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { CalendarClock, ExternalLink, FileText } from 'lucide-react'
+import { Award, CalendarClock, ExternalLink, FileText } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
 import { formatWibDateTime } from '../../lib/datetime'
 import {
@@ -86,6 +86,7 @@ export function AssignmentsPage() {
         <div className="space-y-3">
           {assignments.map((assignment) => {
             const courseClass = assignment.course_class || {}
+            const submission = assignment.submissions?.[0] || null
             const isOverdue = new Date(assignment.due_at).getTime() < Date.now()
             return (
               <Card key={assignment.id} padding="p-5">
@@ -111,6 +112,20 @@ export function AssignmentsPage() {
                     </div>
                   </div>
                 </div>
+                {submission && (
+                  <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3" aria-live="polite">
+                    {submission.score !== null && submission.score !== undefined ? (
+                      <div className="space-y-1.5">
+                        <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1E293B]">
+                          <Award className="h-4 w-4 text-[#4338CA]" aria-hidden="true" />Nilai tugas: {Number(submission.score).toLocaleString('id-ID', { maximumFractionDigits: 2 })}
+                        </p>
+                        {submission.feedback && <p className="whitespace-pre-line text-sm text-[#64748B]">{submission.feedback}</p>}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-[#64748B]">Pengumpulan menunggu penilaian dosen.</p>
+                    )}
+                  </div>
+                )}
                 {assignment.submissions?.[0]?.drive_url && !editingSubmissionIds[assignment.id] ? (
                   <div className="w-full shrink-0 space-y-2 sm:max-w-sm">
                     <a href={assignment.submissions[0].drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">

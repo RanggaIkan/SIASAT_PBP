@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarClock, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Award, CalendarClock, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
 import { parseApiError } from '../../lib/apiError'
 import { formatWibDateTime, fromWibInputValue, toWibInputValue } from '../../lib/datetime'
+import { preventInvalidNumericKey, preventInvalidNumericPaste } from '../../lib/numericInput'
 import {
   AlertBanner,
   Card,
@@ -34,6 +35,10 @@ export function LecturerAssignmentsPage() {
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [gradingSubmission, setGradingSubmission] = useState(null)
+  const [gradeForm, setGradeForm] = useState({ score: '', feedback: '' })
+  const [gradeError, setGradeError] = useState(null)
+  const [savingGrade, setSavingGrade] = useState(false)
   const [dueDateError, setDueDateError] = useState('')
   const nowWibInput = toWibInputValue(new Date().toISOString())
   const minDueDate = nowWibInput.slice(0, 10)
@@ -44,6 +49,7 @@ export function LecturerAssignmentsPage() {
     [classes, selectedClassId]
   )
   const fieldErrors = formError ? parseApiError(formError).fieldErrors : {}
+  const gradeFieldErrors = gradeError ? parseApiError(gradeError).fieldErrors : {}
 
   useEffect(() => {
     let active = true
@@ -163,6 +169,36 @@ export function LecturerAssignmentsPage() {
     }
   }
 
+  const openGrade = (submission) => {
+    setGradingSubmission(submission)
+    setGradeForm({
+      score: submission.score ?? '',
+      feedback: submission.feedback || '',
+    })
+    setGradeError(null)
+  }
+
+  const handleGradeSubmit = async (event) => {
+    event.preventDefault()
+    if (!gradingSubmission) return
+
+    setSavingGrade(true)
+    setGradeError(null)
+    try {
+      await api.put(`/lecturer/assignment-submissions/${gradingSubmission.id}/grade`, {
+        score: Number(gradeForm.score),
+        feedback: gradeForm.feedback.trim() || null,
+      })
+      showToast('Nilai tugas berhasil disimpan.')
+      setGradingSubmission(null)
+      await fetchAssignments()
+    } catch (error) {
+      setGradeError(error)
+    } finally {
+      setSavingGrade(false)
+    }
+  }
+
   if (loadingClasses) return <Card padding="p-0"><SkeletonList rows={4} /></Card>
 
   return (
@@ -219,11 +255,23 @@ export function LecturerAssignmentsPage() {
                       <p className="mb-2 text-xs font-semibold text-[#475569]">Pengumpulan ({assignment.submissions.length})</p>
                       <ul className="space-y-2">
                         {assignment.submissions.map((submission) => (
-                          <li key={submission.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                            <span className="text-[#334155]">{submission.student?.user?.name || submission.student?.student_number || 'Mahasiswa'}</span>
-                            <a href={submission.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">
-                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Buka proyek
-                            </a>
+                          <li key={submission.id} className="flex flex-col gap-2 rounded-lg bg-slate-50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                            <span className="text-sm text-[#334155]">{submission.student?.user?.name || submission.student?.student_number || 'Mahasiswa'}</span>
+                            <div className="flex flex-wrap items-center gap-3">
+                              {submission.score !== null && submission.score !== undefined ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                                  <Award className="h-3.5 w-3.5" aria-hidden="true" />Nilai {Number(submission.score).toLocaleString('id-ID', { maximumFractionDigits: 2 })}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-[#64748B]">Belum dinilai</span>
+                              )}
+                              <a href={submission.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Buka proyek
+                              </a>
+                              <LoadingButton variant="secondary" size="sm" icon={Award} onClick={() => openGrade(submission)}>
+                                {submission.score !== null && submission.score !== undefined ? 'Ubah nilai' : 'Beri nilai'}
+                              </LoadingButton>
+                            </div>
                           </li>
                         ))}
                       </ul>
@@ -291,6 +339,51 @@ export function LecturerAssignmentsPage() {
               </div>
             </Field>
           </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(gradingSubmission)}
+        onClose={() => !savingGrade && setGradingSubmission(null)}
+        dismissible={!savingGrade}
+        title="Nilai tugas mahasiswa"
+        size="md"
+        footer={<>
+          <LoadingButton variant="secondary" disabled={savingGrade} onClick={() => setGradingSubmission(null)}>Batal</LoadingButton>
+          <LoadingButton type="submit" form="assignment-grade-form" variant="primary" loading={savingGrade} loadingText="Menyimpan...">Simpan nilai</LoadingButton>
+        </>}
+      >
+        <form id="assignment-grade-form" className="space-y-4" onSubmit={handleGradeSubmit}>
+          {gradeError && <AlertBanner error={gradeError} onDismiss={() => setGradeError(null)} />}
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-[#475569]">
+            {gradingSubmission?.student?.user?.name || gradingSubmission?.student?.student_number || 'Mahasiswa'}
+          </div>
+          <Field label="Nilai (0–100)" htmlFor="assignment-grade-score" required error={gradeFieldErrors.score?.[0]}>
+            <input
+              id="assignment-grade-score"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="100"
+              step="0.01"
+              required
+              value={gradeForm.score}
+              onKeyDown={(event) => preventInvalidNumericKey(event, { allowDecimal: true })}
+              onPaste={(event) => preventInvalidNumericPaste(event, { allowDecimal: true })}
+              onChange={(event) => setGradeForm((current) => ({ ...current, score: event.target.value }))}
+              className={getControlClass(Boolean(gradeFieldErrors.score))}
+            />
+          </Field>
+          <Field label="Umpan balik" htmlFor="assignment-grade-feedback" error={gradeFieldErrors.feedback?.[0]}>
+            <textarea
+              id="assignment-grade-feedback"
+              rows={4}
+              maxLength={5000}
+              value={gradeForm.feedback}
+              onChange={(event) => setGradeForm((current) => ({ ...current, feedback: event.target.value }))}
+              className={getControlClass(Boolean(gradeFieldErrors.feedback))}
+            />
+          </Field>
         </form>
       </Modal>
 

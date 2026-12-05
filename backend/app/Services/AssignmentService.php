@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Assignment;
+use App\Models\AssignmentSubmission;
 use App\Models\CourseClass;
 use App\Models\User;
 use App\Support\ApiResponse;
@@ -55,6 +56,28 @@ class AssignmentService
         $assignment->delete();
     }
 
+    public function grade(User $user, int $submissionId, array $data): AssignmentSubmission
+    {
+        $submission = AssignmentSubmission::query()
+            ->with('assignment')
+            ->find($submissionId);
+
+        if (! $submission) {
+            ApiResponse::throwError('RESOURCE_NOT_FOUND', 'Pengumpulan tugas tidak ditemukan.', 404);
+        }
+
+        $this->findClassAndAuthorize($user, (int) $submission->assignment->course_class_id);
+
+        $submission->update([
+            'score' => $data['score'],
+            'feedback' => $data['feedback'] ?? null,
+            'graded_by' => $user->id,
+            'graded_at' => now(),
+        ]);
+
+        return $submission->fresh();
+    }
+
     public function studentIndex(User $user): array
     {
         $student = $user->student;
@@ -98,10 +121,15 @@ class AssignmentService
             ApiResponse::throwError('ASSIGNMENT_DEADLINE_PASSED', 'Tenggat tugas sudah lewat.', 422);
         }
 
-        $assignment->submissions()->updateOrCreate(
-            ['student_id' => $student->id],
-            ['drive_url' => $driveUrl]
-        );
+        $submission = $assignment->submissions()->firstOrNew(['student_id' => $student->id]);
+        if (! $submission->exists || $submission->drive_url !== $driveUrl) {
+            $submission->drive_url = $driveUrl;
+            $submission->score = null;
+            $submission->feedback = null;
+            $submission->graded_by = null;
+            $submission->graded_at = null;
+            $submission->save();
+        }
 
         return $assignment->load(['submissions' => fn ($query) => $query->where('student_id', $student->id)]);
     }
