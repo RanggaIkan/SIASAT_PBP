@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Award, CalendarClock, ExternalLink, FileText } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
 import { formatWibDateTime } from '../../lib/datetime'
@@ -10,6 +10,7 @@ import {
   LoadingButton,
   SkeletonList,
   StatusBadge,
+  Tabs,
   getControlClass,
   useToast,
 } from '../../components/ui'
@@ -23,6 +24,56 @@ export function AssignmentsPage() {
   const [submissionErrors, setSubmissionErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState(null)
+  const [selectedCourse, setSelectedCourse] = useState('all')
+  const [activeTab, setActiveTab] = useState('recent')
+
+  const courses = useMemo(() => {
+    const items = new Map()
+    assignments.forEach((assignment) => {
+      const course = assignment.course_class?.course
+      if (!course) return
+      const key = String(course.id ?? course.course_code)
+      items.set(key, {
+        id: key,
+        code: course.course_code || '',
+        name: course.course_name || 'Mata Kuliah',
+      })
+    })
+    return [...items.values()].sort((left, right) => left.name.localeCompare(right.name, 'id'))
+  }, [assignments])
+
+  const courseAssignments = useMemo(
+    () => selectedCourse === 'all'
+      ? assignments
+      : assignments.filter((assignment) => {
+        const course = assignment.course_class?.course
+        return String(course?.id ?? course?.course_code) === selectedCourse
+      }),
+    [assignments, selectedCourse]
+  )
+
+  const now = Date.now()
+  const submittedAssignments = courseAssignments.filter((assignment) => Boolean(assignment.submissions?.[0]?.drive_url))
+  const overdueAssignments = courseAssignments.filter((assignment) => (
+    !assignment.submissions?.[0]?.drive_url && new Date(assignment.due_at).getTime() < now
+  ))
+  const recentAssignments = courseAssignments.filter((assignment) => (
+    !assignment.submissions?.[0]?.drive_url && new Date(assignment.due_at).getTime() >= now
+  ))
+  const assignmentTabs = {
+    all: courseAssignments,
+    recent: recentAssignments,
+    submitted: submittedAssignments,
+    overdue: overdueAssignments,
+    tabs: [
+      { key: 'recent', label: 'Terbaru', badge: recentAssignments.length },
+      { key: 'submitted', label: 'Sudah dikerjakan', badge: submittedAssignments.length },
+      { key: 'overdue', label: 'Terlambat', badge: overdueAssignments.length },
+      { key: 'all', label: 'Semua tugas', badge: courseAssignments.length },
+    ],
+  }
+
+  const visibleAssignments = assignmentTabs[activeTab] || assignmentTabs.recent
 
   useEffect(() => {
     let active = true
@@ -61,6 +112,7 @@ export function AssignmentsPage() {
         ? { ...item, submissions: submission ? [submission] : item.submissions }
         : item))
       setEditingSubmissionIds((current) => ({ ...current, [assignment.id]: false }))
+      if (activeTab === 'recent') setActiveTab('submitted')
       showToast('Link proyek berhasil dikirim.')
     } catch (error) {
       setSubmissionErrors((current) => ({ ...current, [assignment.id]: error }))
@@ -83,11 +135,44 @@ export function AssignmentsPage() {
       {assignments.length === 0 ? (
         <Card><EmptyState title="Belum ada tugas" description="Belum ada tugas untuk kelas yang Anda ikuti." /></Card>
       ) : (
-        <div className="space-y-3">
-          {assignments.map((assignment) => {
+        <div className="space-y-4">
+          <div className="space-y-3">
+            <Field label="Mata kuliah" htmlFor="assignment-course-filter">
+              <select
+                id="assignment-course-filter"
+                value={selectedCourse}
+                onChange={(event) => setSelectedCourse(event.target.value)}
+                className={`${getControlClass(false)} sm:max-w-sm`}
+              >
+                <option value="all">Semua mata kuliah</option>
+                {courses.map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.code ? `${course.code} · ` : ''}{course.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Tabs tabs={assignmentTabs.tabs} activeKey={activeTab} onChange={setActiveTab} />
+          </div>
+
+          {visibleAssignments.length === 0 ? (
+            <Card>
+              <EmptyState
+                title={{
+                  recent: 'Tidak ada tugas baru',
+                  submitted: 'Belum ada tugas yang dikumpulkan',
+                  overdue: 'Tidak ada tugas yang terlambat',
+                  all: 'Tidak ada tugas',
+                }[activeTab] || 'Tidak ada tugas'}
+                description={selectedCourse === 'all' ? 'Tidak ada tugas pada kategori ini.' : 'Tidak ada tugas pada mata kuliah ini untuk kategori tersebut.'}
+              />
+            </Card>
+          ) : (
+          <div className="space-y-3">
+          {visibleAssignments.map((assignment) => {
             const courseClass = assignment.course_class || {}
             const submission = assignment.submissions?.[0] || null
-            const isOverdue = new Date(assignment.due_at).getTime() < Date.now()
+            const isOverdue = new Date(assignment.due_at).getTime() < now
             return (
               <Card key={assignment.id} padding="p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -192,6 +277,8 @@ export function AssignmentsPage() {
               </Card>
             )
           })}
+          </div>
+          )}
         </div>
       )}
     </div>
