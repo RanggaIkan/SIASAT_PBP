@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Lecturer extends Model
 {
@@ -25,5 +26,10 @@ class Lecturer extends Model
     public function courseClasses(): HasMany
     {
         return $this->hasMany(CourseClass::class);
+    }
+
+    public function profile(): HasOne
+    {
+        return $this->hasOne(LecturerProfile::class);
     }
 }

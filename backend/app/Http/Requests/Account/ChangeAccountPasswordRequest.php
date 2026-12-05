@@ -1,14 +1,14 @@
 <?php
 
-namespace App\Http\Requests\Student;
+namespace App\Http\Requests\Account;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class ChangeStudentPasswordRequest extends FormRequest
+class ChangeAccountPasswordRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === 'student';
+        return in_array($this->user()?->role, ['student', 'lecturer'], true);
     }
 
     public function rules(): array

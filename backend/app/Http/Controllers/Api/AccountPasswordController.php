@@ -1,15 +1,15 @@
 <?php
 
-namespace App\Http\Controllers\Api\Student;
+namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Student\ChangeStudentPasswordRequest;
+use App\Http\Requests\Account\ChangeAccountPasswordRequest;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 
-class StudentPasswordController extends Controller
+class AccountPasswordController extends Controller
 {
-    public function update(ChangeStudentPasswordRequest $request): JsonResponse
+    public function update(ChangeAccountPasswordRequest $request): JsonResponse
     {
         $request->user()->update([
             'password' => $request->validated('password'),

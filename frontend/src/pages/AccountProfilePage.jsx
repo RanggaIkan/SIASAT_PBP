@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import api, { unwrapData } from '../../lib/api'
-import { parseApiError } from '../../lib/apiError'
+import api, { unwrapData } from '../lib/api'
+import { parseApiError } from '../lib/apiError'
 import {
   AlertBanner,
   Card,
@@ -10,7 +10,7 @@ import {
   Skeleton,
   getControlClass,
   useToast,
-} from '../../components/ui'
+} from '../components/ui'
 
 const EMPTY_FORM = {
   email: '',
@@ -23,8 +23,9 @@ function toForm(profile) {
   return Object.fromEntries(Object.keys(EMPTY_FORM).map((key) => [key, profile?.[key] || '']))
 }
 
-export function StudentProfilePage() {
+export function AccountProfilePage({ basePath = '/student' }) {
   const { showToast } = useToast()
+  const isLecturer = basePath === '/lecturer'
   const [profile, setProfile] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
   const [loading, setLoading] = useState(true)
@@ -34,7 +35,7 @@ export function StudentProfilePage() {
 
   useEffect(() => {
     let active = true
-    api.get('/student/profile')
+    api.get(`${basePath}/profile`)
       .then((response) => {
         if (!active) return
         const data = unwrapData(response)
@@ -48,7 +49,7 @@ export function StudentProfilePage() {
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [])
+  }, [basePath])
 
   const fieldErrors = saveError ? parseApiError(saveError).fieldErrors : {}
   const handleSubmit = async (event) => {
@@ -56,7 +57,7 @@ export function StudentProfilePage() {
     setSaving(true)
     setSaveError(null)
     try {
-      const response = await api.put('/student/profile', {
+      const response = await api.put(`${basePath}/profile`, {
         email: form.email.trim() || null,
         bank_name: form.bank_name.trim() || null,
         bank_account_name: form.bank_account_name.trim() || null,
@@ -79,7 +80,7 @@ export function StudentProfilePage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-heading text-2xl font-bold text-[#1E293B]">Profil Mahasiswa</h1>
+        <h1 className="font-heading text-2xl font-bold text-[#1E293B]">Profil {isLecturer ? 'Dosen' : 'Mahasiswa'}</h1>
       </div>
 
       <Card title="Data Akademik">
@@ -89,12 +90,16 @@ export function StudentProfilePage() {
             <dd className="mt-1 text-sm font-medium text-[#1E293B]">{profile?.name || '—'}</dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-[#64748B]">NIM</dt>
-            <dd className="mt-1 font-mono text-sm text-[#1E293B]">{profile?.student_number || '—'}</dd>
+            <dt className="text-xs font-medium text-[#64748B]">{isLecturer ? 'NIDN' : 'NIM'}</dt>
+            <dd className="mt-1 font-mono text-sm text-[#1E293B]">
+              {(isLecturer ? profile?.lecturer_number : profile?.student_number) || '—'}
+            </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-[#64748B]">Program Studi</dt>
-            <dd className="mt-1 text-sm text-[#1E293B]">{profile?.study_program || '—'}</dd>
+            <dt className="text-xs font-medium text-[#64748B]">{isLecturer ? 'Fakultas' : 'Program Studi'}</dt>
+            <dd className="mt-1 text-sm text-[#1E293B]">
+              {(isLecturer ? profile?.faculty : profile?.study_program) || '—'}
+            </dd>
           </div>
         </dl>
       </Card>
@@ -172,7 +177,7 @@ export function StudentProfilePage() {
 
       <Card title="Keamanan Akun">
         <Link
-          to="/student/profile/password"
+          to={`${basePath}/profile/password`}
           className="inline-flex h-10 items-center justify-center rounded-xl bg-[#E11D48] px-4 text-sm font-semibold text-white transition hover:bg-[#BE123C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]/40 focus-visible:ring-offset-2"
         >
           Ganti Kata Sandi
@@ -182,4 +187,4 @@ export function StudentProfilePage() {
   )
 }
 
-export default StudentProfilePage
+export default AccountProfilePage

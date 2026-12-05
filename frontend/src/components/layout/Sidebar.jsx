@@ -131,9 +131,9 @@ export function Sidebar({ role, open, onClose, onLogout }) {
       </nav>
 
       <div className="border-t border-slate-100 p-3">
-        {role === 'student' && (
+        {(role === 'student' || role === 'lecturer') && (
           <NavLink
-            to="/student/profile"
+            to={`/${role}/profile`}
             onClick={onClose}
             className={({ isActive }) =>
               `mb-1 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 ${

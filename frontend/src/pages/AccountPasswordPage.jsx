@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import api from '../../lib/api'
-import { parseApiError } from '../../lib/apiError'
-import { AlertBanner, Card, Field, LoadingButton, getControlClass, useToast } from '../../components/ui'
+import api from '../lib/api'
+import { parseApiError } from '../lib/apiError'
+import { AlertBanner, Card, Field, LoadingButton, getControlClass, useToast } from '../components/ui'
 
 const EMPTY_FORM = {
   current_password: '',
   password: '',
 }
 
-export function StudentChangePasswordPage() {
+export function AccountPasswordPage({ basePath = '/student' }) {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [form, setForm] = useState(EMPTY_FORM)
@@ -24,9 +24,9 @@ export function StudentChangePasswordPage() {
     setSaving(true)
     setError(null)
     try {
-      await api.put('/student/profile/password', form)
+      await api.put(`${basePath}/profile/password`, form)
       showToast('Kata sandi diubah.')
-      navigate('/student/profile', { replace: true })
+      navigate(`${basePath}/profile`, { replace: true })
     } catch (requestError) {
       setError(requestError)
     } finally {
@@ -36,7 +36,7 @@ export function StudentChangePasswordPage() {
 
   const passwordField = (key, label, autoComplete, minLength) => {
     const isVisible = Boolean(visible[key])
-    const inputId = `student-password-${key}`
+    const inputId = `account-password-${key}`
     const fieldError = fieldErrors[key]?.[0]
 
     return (
@@ -69,7 +69,7 @@ export function StudentChangePasswordPage() {
   return (
     <div className="space-y-5">
       <Link
-        to="/student/profile"
+        to={`${basePath}/profile`}
         className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-[#1E293B] hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -98,4 +98,4 @@ export function StudentChangePasswordPage() {
   )
 }
 
-export default StudentChangePasswordPage
+export default AccountPasswordPage
