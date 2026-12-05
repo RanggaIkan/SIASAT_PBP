@@ -13,6 +13,8 @@ import SemestersPage from './pages/admin/SemestersPage'
 import ClassesPage from './pages/admin/ClassesPage'
 import TranscriptMonitorPage from './pages/admin/TranscriptMonitorPage'
 import AuditLogsPage from './pages/admin/AuditLogsPage'
+import FacultiesPage from './pages/admin/FacultiesPage'
+import StudyProgramsPage from './pages/admin/StudyProgramsPage'
 
 import KrsPage from './pages/student/KrsPage'
 import StudyPlanPage from './pages/student/StudyPlanPage'
@@ -20,6 +22,8 @@ import AssignmentsPage from './pages/student/AssignmentsPage'
 import SchedulePage from './pages/student/SchedulePage'
 import AttendancePage from './pages/student/AttendancePage'
 import TranscriptPage from './pages/student/TranscriptPage'
+import AccountProfilePage from './pages/AccountProfilePage'
+import AccountPasswordPage from './pages/AccountPasswordPage'
 
 import LecturerClassesPage from './pages/lecturer/LecturerClassesPage'
 import LecturerAssignmentsPage from './pages/lecturer/LecturerAssignmentsPage'
@@ -49,6 +53,22 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
 
             {/* Admin routes */}
+            <Route
+              path="/admin/faculties"
+              element={
+                <RoleShell role="admin">
+                  <FacultiesPage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/admin/study-programs"
+              element={
+                <RoleShell role="admin">
+                  <StudyProgramsPage />
+                </RoleShell>
+              }
+            />
             <Route
               path="/admin/students"
               element={
@@ -152,6 +172,39 @@ export function App() {
               element={
                 <RoleShell role="student">
                   <TranscriptPage />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/student/profile"
+              element={
+                <RoleShell role="student">
+                  <AccountProfilePage basePath="/student" />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/student/profile/password"
+              element={
+                <RoleShell role="student">
+                  <AccountPasswordPage basePath="/student" />
+                </RoleShell>
+              }
+            />
+
+            <Route
+              path="/lecturer/profile"
+              element={
+                <RoleShell role="lecturer">
+                  <AccountProfilePage basePath="/lecturer" />
+                </RoleShell>
+              }
+            />
+            <Route
+              path="/lecturer/profile/password"
+              element={
+                <RoleShell role="lecturer">
+                  <AccountPasswordPage basePath="/lecturer" />
                 </RoleShell>
               }
             />

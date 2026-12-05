@@ -24,9 +24,9 @@ export const BADGE_PRESETS = {
   SCHEDULE_CONFLICT: { label: 'Bentrok Jadwal', tone: 'rose' },
   DUPLICATE_COURSE: { label: 'MK Ganda', tone: 'rose' },
   SELECTED: { label: 'Dipilih', tone: 'emerald' },
-  KRS_OPEN: { label: 'KRS Terbuka', tone: 'emerald' },
-  KRS_NOT_OPEN: { label: 'KRS Belum Dibuka', tone: 'amber' },
-  KRS_CLOSED: { label: 'KRS Ditutup', tone: 'rose' },
+  KRS_OPEN: { label: 'KST Terbuka', tone: 'emerald' },
+  KRS_NOT_OPEN: { label: 'KST Belum Dibuka', tone: 'amber' },
+  KRS_CLOSED: { label: 'KST Ditutup', tone: 'rose' },
   LAST_SEAT: { label: 'Sisa 1 Kursi', tone: 'amber' },
 }
 

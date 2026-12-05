@@ -1,13 +1,16 @@
 <?php
 
 use App\Http\Controllers\Api\Admin\AuditLogController;
+use App\Http\Controllers\Api\Admin\FacultyController;
 use App\Http\Controllers\Api\Admin\CourseClassController;
 use App\Http\Controllers\Api\Admin\CourseController;
 use App\Http\Controllers\Api\Admin\LecturerController;
 use App\Http\Controllers\Api\Admin\MonitoringController;
 use App\Http\Controllers\Api\Admin\SemesterController;
 use App\Http\Controllers\Api\Admin\StudentController;
+use App\Http\Controllers\Api\Admin\StudyProgramController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AccountPasswordController;
 use App\Http\Controllers\Api\Lecturer\AttendanceController;
 use App\Http\Controllers\Api\Lecturer\AssignmentController as LecturerAssignmentController;
 use App\Http\Controllers\Api\Lecturer\ClassSessionController;
@@ -17,6 +20,8 @@ use App\Http\Controllers\Api\Student\CatalogController;
 use App\Http\Controllers\Api\Student\ScheduleController;
 use App\Http\Controllers\Api\Student\StudentSessionAttendanceController;
 use App\Http\Controllers\Api\Student\StudentProfilePhotoController;
+use App\Http\Controllers\Api\Student\StudentProfileController;
+use App\Http\Controllers\Api\Lecturer\LecturerProfileController;
 use App\Http\Controllers\Api\Student\StudentTranscriptController;
 use App\Http\Controllers\Api\Student\StudyPlanController;
 use App\Http\Controllers\Api\Student\AssignmentController as StudentAssignmentController;
@@ -51,6 +56,16 @@ Route::prefix('auth')->group(function () {
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::prefix('admin')->middleware('role:admin')->group(function () {
+        Route::get('/faculties', [FacultyController::class, 'index']);
+        Route::post('/faculties', [FacultyController::class, 'store']);
+        Route::put('/faculties/{facultyId}', [FacultyController::class, 'update']);
+        Route::delete('/faculties/{facultyId}', [FacultyController::class, 'destroy']);
+
+        Route::get('/study-programs', [StudyProgramController::class, 'index']);
+        Route::post('/study-programs', [StudyProgramController::class, 'store']);
+        Route::put('/study-programs/{programId}', [StudyProgramController::class, 'update']);
+        Route::delete('/study-programs/{programId}', [StudyProgramController::class, 'destroy']);
+
         Route::get('/students', [StudentController::class, 'index']);
         Route::post('/students', [StudentController::class, 'store']);
         Route::put('/students/{studentId}', [StudentController::class, 'update']);
@@ -85,6 +100,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     Route::prefix('student')->middleware('role:student')->group(function () {
+        Route::get('/profile', [StudentProfileController::class, 'show']);
+        Route::put('/profile', [StudentProfileController::class, 'update']);
+        Route::put('/profile/password', [AccountPasswordController::class, 'update']);
         Route::post('/profile/photo', [StudentProfilePhotoController::class, 'store']);
         Route::get('/assignments', [StudentAssignmentController::class, 'index']);
         Route::put('/assignments/{assignmentId}/submission', [StudentAssignmentController::class, 'submit']);
@@ -104,6 +122,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     Route::prefix('lecturer')->middleware('role:lecturer')->group(function () {
+        Route::get('/profile', [LecturerProfileController::class, 'show']);
+        Route::put('/profile', [LecturerProfileController::class, 'update']);
+        Route::put('/profile/password', [AccountPasswordController::class, 'update']);
         Route::get('/classes', [LecturerClassController::class, 'index']);
         Route::get('/classes/{classId}/participants', [LecturerClassController::class, 'participants']);
         Route::get('/classes/{classId}/assignments', [LecturerAssignmentController::class, 'lecturerIndex']);

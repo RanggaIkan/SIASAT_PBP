@@ -212,8 +212,8 @@ export function SemestersPage() {
       })
       showToast(
         mode === 'open'
-          ? `Periode KRS ${row.name} dibuka.`
-          : `Periode KRS ${row.name} ditutup.`
+          ? `Periode KST ${row.name} dibuka.`
+          : `Periode KST ${row.name} ditutup.`
       )
       await Promise.all([fetchSemesters(true), refreshSemester()])
     } catch (err) {
@@ -238,7 +238,7 @@ export function SemestersPage() {
     },
     {
       key: 'period',
-      label: 'Periode KRS (WIB)',
+      label: 'Periode KST (WIB)',
       className: 'min-w-[210px]',
       render: (row) => (
         <div className="text-xs text-[#64748B] space-y-0.5">
@@ -261,7 +261,7 @@ export function SemestersPage() {
     },
     {
       key: 'krs_status',
-      label: 'Status KRS',
+      label: 'Status KST',
       className: 'min-w-[125px] whitespace-nowrap',
       render: (row) => <StatusBadge preset={getKrsPeriodStatus(row)} />,
     },
@@ -282,8 +282,8 @@ export function SemestersPage() {
             variant="soft"
             size="sm"
             icon={CalendarCheck}
-            title="Buka periode KRS"
-            aria-label={`Buka periode KRS ${row.name}`}
+            title="Buka periode KST"
+            aria-label={`Buka periode KST ${row.name}`}
             onClick={() => handleQuickKrs(row, 'open')}
           >
             Buka
@@ -292,8 +292,8 @@ export function SemestersPage() {
             variant="danger"
             size="sm"
             icon={CalendarX}
-            title="Tutup periode KRS"
-            aria-label={`Tutup periode KRS ${row.name}`}
+            title="Tutup periode KST"
+            aria-label={`Tutup periode KST ${row.name}`}
             onClick={() => handleQuickKrs(row, 'close')}
           >
             Tutup
@@ -302,7 +302,7 @@ export function SemestersPage() {
             variant="secondary"
             size="sm"
             icon={Pencil}
-            title="Ubah pengaturan semester dan KRS"
+            title="Ubah pengaturan semester dan KST"
             aria-label={`Ubah ${row.name}`}
             onClick={() => openEdit(row)}
           >
@@ -313,7 +313,7 @@ export function SemestersPage() {
             size="sm"
             icon={Trash2}
             disabled={Boolean(row.is_active) || Number(row.course_classes_count || 0) > 0 || Number(row.study_plans_count || 0) > 0}
-            title={row.is_active ? 'Semester aktif tidak dapat dihapus.' : 'Semester yang sudah memiliki kelas atau KRS tidak dapat dihapus.'}
+            title={row.is_active ? 'Semester aktif tidak dapat dihapus.' : 'Semester yang sudah memiliki kelas atau KST tidak dapat dihapus.'}
             aria-label={`Hapus ${row.name}`}
             onClick={() => { setDeleteTarget(row); setDeleteError(null) }}
           >
@@ -329,10 +329,10 @@ export function SemestersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-xl font-semibold text-[#1E293B]">
-            Manajemen Semester & Periode KRS
+            Manajemen Semester & Periode KST
           </h2>
           <p className="text-sm text-[#64748B]">
-            Atur periode, jam layanan, dan kelas yang tersedia untuk KRS.
+            Atur periode, jam layanan, dan kelas yang tersedia untuk KST.
           </p>
         </div>
         <LoadingButton icon={Plus} onClick={openCreate}>
@@ -414,7 +414,7 @@ export function SemestersPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field
-              label="Mulai KRS (WIB)"
+              label="Mulai KST (WIB)"
               htmlFor="sem-start"
               required
               error={fieldErrors.enrollment_start_at?.[0]}
@@ -429,7 +429,7 @@ export function SemestersPage() {
             </Field>
 
             <Field
-              label="Selesai KRS (WIB)"
+              label="Selesai KST (WIB)"
               htmlFor="sem-end"
               required
               error={fieldErrors.enrollment_end_at?.[0]}
@@ -447,7 +447,7 @@ export function SemestersPage() {
           <div className="space-y-3 rounded-xl border border-slate-200 p-4">
             <div>
               <h3 className="text-sm font-semibold text-[#1E293B]">Hari dan jam pengisian</h3>
-              <p className="text-xs text-[#64748B]">Mahasiswa dapat mengubah KRS pada jadwal ini selama periode semester berlangsung.</p>
+              <p className="text-xs text-[#64748B]">Mahasiswa dapat mengubah KST pada jadwal ini selama periode semester berlangsung.</p>
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
               {KRS_DAYS.map((day) => (
@@ -562,7 +562,7 @@ export function SemestersPage() {
       <DeleteConfirmModal
         isOpen={Boolean(deleteTarget)}
         title="Hapus semester?"
-        description={`Semester ${deleteTarget?.name || ''} akan dihapus. Semester aktif atau semester yang sudah memiliki kelas/KRS tidak dapat dihapus.`}
+        description={`Semester ${deleteTarget?.name || ''} akan dihapus. Semester aktif atau semester yang sudah memiliki kelas/KST tidak dapat dihapus.`}
         loading={deleting}
         error={deleteError}
         onClose={() => { if (!deleting) { setDeleteTarget(null); setDeleteError(null) } }}

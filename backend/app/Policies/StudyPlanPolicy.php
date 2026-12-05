@@ -14,7 +14,7 @@ class StudyPlanPolicy
             return Response::allow();
         }
 
-        return Response::deny('Anda tidak memiliki izin untuk mengakses KRS mahasiswa lain.', 'FORBIDDEN');
+        return Response::deny('Anda tidak memiliki izin untuk mengakses KST mahasiswa lain.', 'FORBIDDEN');
     }
 
     public function update(User $user, StudyPlan $studyPlan): Response
@@ -23,6 +23,6 @@ class StudyPlanPolicy
             return Response::allow();
         }
 
-        return Response::deny('Anda tidak memiliki izin untuk mengubah KRS mahasiswa lain.', 'FORBIDDEN');
+        return Response::deny('Anda tidak memiliki izin untuk mengubah KST mahasiswa lain.', 'FORBIDDEN');
     }
 }

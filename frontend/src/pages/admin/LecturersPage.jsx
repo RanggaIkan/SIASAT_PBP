@@ -20,7 +20,7 @@ const EMPTY_FORM = {
   name: '',
   password: '',
   lecturer_number: '',
-  faculty: 'Fakultas Teknologi Informasi',
+  faculty_id: '',
   is_active: true,
 }
 
@@ -32,12 +32,14 @@ function getLecturerFields(row) {
     is_active: row.user?.is_active ?? row.is_active ?? true,
     lecturer_number: row.lecturer_number ?? '',
     faculty: row.faculty ?? '',
+    faculty_id: row.faculty_id ?? row.faculty_record?.id ?? '',
   }
 }
 
 export function LecturersPage() {
   const { showToast } = useToast()
   const [lecturers, setLecturers] = useState([])
+  const [faculties, setFaculties] = useState([])
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState(null)
   const [search, setSearch] = useState('')
@@ -65,9 +67,22 @@ export function LecturersPage() {
     }
   }, [])
 
+  const fetchFaculties = useCallback(async () => {
+    try {
+      const res = await api.get('/admin/faculties')
+      setFaculties(unwrapList(res))
+    } catch (err) {
+      setPageError(err)
+    }
+  }, [])
+
   useEffect(() => {
     fetchLecturers()
   }, [fetchLecturers])
+
+  useEffect(() => {
+    fetchFaculties()
+  }, [fetchFaculties])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -86,7 +101,7 @@ export function LecturersPage() {
   const openCreate = () => {
     setEditingId(null)
     setWasActive(true)
-    setForm(EMPTY_FORM)
+    setForm({ ...EMPTY_FORM, faculty_id: faculties[0]?.id ?? '' })
     setFormError(null)
     setModalOpen(true)
   }
@@ -100,7 +115,7 @@ export function LecturersPage() {
       name: l.name,
       password: '',
       lecturer_number: l.lecturer_number,
-      faculty: l.faculty,
+      faculty_id: l.faculty_id,
       is_active: Boolean(l.is_active),
     })
     setFormError(null)
@@ -119,7 +134,7 @@ export function LecturersPage() {
         username: form.username.trim(),
         name: form.name.trim(),
         lecturer_number: form.lecturer_number.trim(),
-        faculty: form.faculty.trim(),
+        faculty_id: Number(form.faculty_id),
         is_active: Boolean(form.is_active),
       }
       if (form.password) {
@@ -224,7 +239,7 @@ export function LecturersPage() {
             Kelola akun dosen pengampu mata kuliah dan status keaktifan login.
           </p>
         </div>
-        <LoadingButton icon={Plus} onClick={openCreate}>
+        <LoadingButton icon={Plus} onClick={openCreate} disabled={!faculties.length} title={!faculties.length ? 'Tambahkan fakultas terlebih dahulu.' : undefined}>
           Tambah Dosen
         </LoadingButton>
       </div>
@@ -333,14 +348,19 @@ export function LecturersPage() {
             />
           </Field>
 
-          <Field label="Fakultas" htmlFor="lec-faculty" required error={fieldErrors.faculty?.[0]}>
-            <input
+          <Field label="Fakultas" htmlFor="lec-faculty" required error={fieldErrors.faculty_id?.[0]}>
+            <select
               id="lec-faculty"
-              type="text"
-              value={form.faculty}
-              onChange={(e) => setForm({ ...form, faculty: e.target.value })}
-              className={getControlClass(Boolean(fieldErrors.faculty))}
-            />
+              value={form.faculty_id}
+              onChange={(e) => setForm({ ...form, faculty_id: e.target.value })}
+              className={getControlClass(Boolean(fieldErrors.faculty_id))}
+              disabled={!faculties.length}
+            >
+              <option value="">Pilih fakultas</option>
+              {faculties.map((faculty) => (
+                <option key={faculty.id} value={faculty.id}>{faculty.name}</option>
+              ))}
+            </select>
           </Field>
 
           <Field

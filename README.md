@@ -1,12 +1,12 @@
 # SIASAT v2.0 — Sistem Informasi Akademik Satya Wacana
 
-Aplikasi manajemen akademik perguruan tinggi fullstack berbasis web yang mengimplementasikan spesifikasi `SRS_SIASAT_v2.0.md`, mencakup autentikasi berbasis peran (Admin Akademik, Dosen, Mahasiswa), pengisian dan konfirmasi KRS transaksional, penjadwalan, presensi per sesi kelas, penilaian dengan publikasi terverifikasi, transkrip & IPK kumulatif, serta audit log.
+Aplikasi manajemen akademik perguruan tinggi fullstack berbasis web yang mengimplementasikan spesifikasi `SRS_SIASAT_v2.0.md`, mencakup autentikasi berbasis peran (Admin Akademik, Dosen, Mahasiswa), pengisian dan konfirmasi KST transaksional, penjadwalan, presensi per sesi kelas, penilaian dengan publikasi terverifikasi, transkrip & IPK kumulatif, serta audit log.
 
 ## Stack Teknologi
 
 - **Frontend:** React 18, Vite 5, React Router v6, Tailwind CSS (tema *Soft Daylight & Airy White*), Axios, Lucide React
 - **Backend:** PHP 8.2+, Laravel 12 REST API, Laravel Sanctum (Bearer Token Auth), PHPUnit 11
-- **Database:** MySQL 8.4 (InnoDB, penyimpanan timestamp UTC, evaluasi window KRS zona waktu `Asia/Jakarta`)
+- **Database:** MySQL 8.4 (InnoDB, penyimpanan timestamp UTC, evaluasi window KST zona waktu `Asia/Jakarta`)
 
 ## Struktur Folder
 
@@ -86,11 +86,11 @@ Tersedia otomatis setelah menjalankan `php artisan migrate --seed` (dengan `INIT
 | Admin Akademik | `admin` | `AdminSiasat123!` | Manajemen master data, kelas, sesi, transkrip, & audit log |
 | Dosen | `dosen1` | `password123` | Dr. Hendra Wijaya (IF201 Basis Data A/B, IF204 RPL A) |
 | Dosen | `dosen2` | `password123` | Prof. Ratna Sari (IF202 PBP A/B, IF203 Jaringan Komputer A) |
-| Mahasiswa | `student1` | `password123` | Budi Santoso — KRS terkonfirmasi (Basis Data A & PBP B) |
-| Mahasiswa | `student2` | `password123` | Siti Aminah — KRS terkonfirmasi (Basis Data B) |
-| Mahasiswa | `student3` | `password123` | Andi Pratama — belum KRS |
-| Mahasiswa | `student4` | `password123` | Dewi Lestari — belum KRS |
-| Mahasiswa | `student5` | `password123` | Rizky Ramadhan — belum KRS |
+| Mahasiswa | `student1` | `password123` | Budi Santoso — KST terkonfirmasi (Basis Data A & PBP B) |
+| Mahasiswa | `student2` | `password123` | Siti Aminah — KST terkonfirmasi (Basis Data B) |
+| Mahasiswa | `student3` | `password123` | Andi Pratama — belum KST |
+| Mahasiswa | `student4` | `password123` | Dewi Lestari — belum KST |
+| Mahasiswa | `student5` | `password123` | Rizky Ramadhan — belum KST |
 
 ## Automated Acceptance Tests (AT-01 s.d. AT-09)
 

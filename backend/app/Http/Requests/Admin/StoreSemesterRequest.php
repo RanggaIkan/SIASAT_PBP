@@ -34,7 +34,7 @@ class StoreSemesterRequest extends FormRequest
             $end = $this->input('enrollment_daily_end_time', '16:00');
 
             if ($start && $end && $end <= $start) {
-                $validator->errors()->add('enrollment_daily_end_time', 'Jam tutup KRS harus setelah jam buka.');
+                $validator->errors()->add('enrollment_daily_end_time', 'Jam tutup KST harus setelah jam buka.');
             }
         });
     }

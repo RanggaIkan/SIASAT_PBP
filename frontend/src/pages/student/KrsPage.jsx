@@ -223,7 +223,7 @@ export function KrsPage() {
       if (data?.study_plan) {
         setStudyPlan(data.study_plan)
       }
-      showToast('Draft KRS berhasil disimpan.')
+      showToast('Draft KST berhasil disimpan.')
     } catch (err) {
       setActionError(err)
       const parsed = parseApiError(err)
@@ -249,7 +249,7 @@ export function KrsPage() {
         }
       }
       setConfirmModalOpen(false)
-      showToast('KRS berhasil dikonfirmasi secara final.')
+      showToast('KST berhasil dikonfirmasi secara final.')
 
       // Silent background sync of latest catalog & study plan (never flashes skeleton)
       try {
@@ -306,7 +306,7 @@ export function KrsPage() {
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-heading text-base font-semibold text-[#1E293B]">KRS sudah dikonfirmasi</h3>
+                  <h3 className="font-heading text-base font-semibold text-[#1E293B]">KST sudah dikonfirmasi</h3>
                   <StatusBadge type="studyPlan" value="confirmed" />
                 </div>
                 <p className="mt-1 text-sm text-[#64748B]">
@@ -320,7 +320,7 @@ export function KrsPage() {
               onClick={() => navigate('/student/study-plan')}
               className="shrink-0 sm:ml-auto"
             >
-              Buka Kartu Studi
+              Buka Kartu Studi Tetap
             </LoadingButton>
           </div>
         </Card>
@@ -348,10 +348,10 @@ export function KrsPage() {
           variant="warning"
           message={
             krsPeriod === 'KRS_NOT_OPEN'
-              ? 'Periode KRS belum dibuka. Anda belum dapat memilih atau menyimpan kelas.'
+              ? 'Periode KST belum dibuka. Anda belum dapat memilih atau menyimpan kelas.'
         : krsAvailability.reason === 'DAY_CLOSED' || krsAvailability.reason === 'TIME_CLOSED'
-          ? `KRS dibuka ${allowedDays.map(formatDayName).join(', ')}, pukul ${dailyStart}–${dailyEnd} WIB.`
-          : 'Periode KRS telah ditutup. Pengisian dan perubahan KRS dinonaktifkan.'
+          ? `KST dibuka ${allowedDays.map(formatDayName).join(', ')}, pukul ${dailyStart}–${dailyEnd} WIB.`
+          : 'Periode KST telah ditutup. Pengisian dan perubahan KST dinonaktifkan.'
           }
         />
       )}
@@ -359,7 +359,7 @@ export function KrsPage() {
       {isPeriodOpen && !isConfirmed && (
         <AlertBanner
           variant="info"
-          message={`KRS dibuka ${allowedDays.map(formatDayName).join(', ')}, pukul ${dailyStart}–${dailyEnd} WIB.`}
+          message={`KST dibuka ${allowedDays.map(formatDayName).join(', ')}, pukul ${dailyStart}–${dailyEnd} WIB.`}
         />
       )}
 
@@ -432,7 +432,7 @@ export function KrsPage() {
 
       {visibleCatalog.length === 0 ? (
         <Card>
-          <EmptyState description={classes.length === 0 ? 'Admin belum membuka kelas untuk KRS semester ini.' : 'Tidak ada kelas yang sesuai dengan pencarian.'} />
+          <EmptyState description={classes.length === 0 ? 'Admin belum membuka kelas untuk KST semester ini.' : 'Tidak ada kelas yang sesuai dengan pencarian.'} />
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -555,7 +555,7 @@ export function KrsPage() {
                 loadingText="Menyimpan..."
                 onClick={handleSaveDraft}
               >
-                Simpan Draft KRS
+                Simpan Draft KST
               </LoadingButton>
               <LoadingButton
                 variant="primary"
@@ -563,7 +563,7 @@ export function KrsPage() {
                 disabled={!canEdit || selectedIds.length === 0}
                 onClick={() => setConfirmModalOpen(true)}
               >
-                Konfirmasi KRS Final
+                Konfirmasi KST Final
               </LoadingButton>
             </div>
           </div>
@@ -574,7 +574,7 @@ export function KrsPage() {
         isOpen={confirmModalOpen}
         onClose={() => !confirming && setConfirmModalOpen(false)}
         dismissible={!confirming}
-        title="Konfirmasi KRS Final?"
+        title="Konfirmasi KST Final?"
         size="md"
         footer={
           <>
@@ -598,7 +598,7 @@ export function KrsPage() {
       >
         <div className="space-y-4 text-sm text-[#1E293B]">
           <p>
-            KRS yang sudah dikonfirmasi bersifat <strong>final</strong> dan tidak dapat
+            KST yang sudah dikonfirmasi bersifat <strong>final</strong> dan tidak dapat
             diubah.
           </p>
 

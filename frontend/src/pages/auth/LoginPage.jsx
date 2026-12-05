@@ -32,7 +32,7 @@ const DEMO_ACCOUNTS = [
   },
   {
     key: 'student3',
-    label: 'Mahasiswa 3 (Andi - KRS Baru)',
+    label: 'Mahasiswa 3 (Andi - KST Baru)',
     username: 'student3',
     password: import.meta.env.VITE_DEMO_PASSWORD || 'password123',
   },

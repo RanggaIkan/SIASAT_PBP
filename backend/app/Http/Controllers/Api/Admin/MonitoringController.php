@@ -31,6 +31,7 @@ class MonitoringController extends Controller
         $participants = StudyPlanItem::query()
             ->join('study_plans', 'study_plan_items.study_plan_id', '=', 'study_plans.id')
             ->join('students', 'study_plans.student_id', '=', 'students.id')
+            ->join('study_programs', 'students.study_program_id', '=', 'study_programs.id')
             ->join('users', 'students.user_id', '=', 'users.id')
             ->where('study_plan_items.course_class_id', $courseClass->id)
             ->where('study_plans.status', 'confirmed')
@@ -39,7 +40,7 @@ class MonitoringController extends Controller
                 'students.id as student_id',
                 'students.student_number',
                 'users.name',
-                'students.study_program',
+                'study_programs.name as study_program',
                 'study_plans.status as study_plan_status',
                 'study_plans.confirmed_at',
             ]);
@@ -73,6 +74,7 @@ class MonitoringController extends Controller
         $confirmedStudents = StudyPlanItem::query()
             ->join('study_plans', 'study_plan_items.study_plan_id', '=', 'study_plans.id')
             ->join('students', 'study_plans.student_id', '=', 'students.id')
+            ->join('study_programs', 'students.study_program_id', '=', 'study_programs.id')
             ->join('users', 'students.user_id', '=', 'users.id')
             ->where('study_plan_items.course_class_id', $session->course_class_id)
             ->where('study_plans.status', 'confirmed')
@@ -81,7 +83,7 @@ class MonitoringController extends Controller
                 'students.id as student_id',
                 'students.student_number',
                 'users.name',
-                'students.study_program',
+                'study_programs.name as study_program',
             ]);
 
         $attendancesByStudent = Attendance::where('class_session_id', $session->id)

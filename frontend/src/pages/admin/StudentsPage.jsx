@@ -21,7 +21,7 @@ const EMPTY_FORM = {
   name: '',
   password: '',
   student_number: '',
-  study_program: 'Teknik Informatika',
+  study_program_id: '',
   cohort_year: new Date().getFullYear(),
   max_credits: 24,
   is_active: true,
@@ -35,6 +35,7 @@ function getStudentFields(row) {
     is_active: row.user?.is_active ?? row.is_active ?? true,
     student_number: row.student_number ?? '',
     study_program: row.study_program ?? '',
+    study_program_id: row.study_program_id ?? row.program?.id ?? '',
     cohort_year: row.cohort_year ?? '',
     max_credits: row.max_credits ?? 24,
   }
@@ -43,6 +44,7 @@ function getStudentFields(row) {
 export function StudentsPage() {
   const { showToast } = useToast()
   const [students, setStudents] = useState([])
+  const [programs, setPrograms] = useState([])
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState(null)
   const [search, setSearch] = useState('')
@@ -70,9 +72,22 @@ export function StudentsPage() {
     }
   }, [])
 
+  const fetchPrograms = useCallback(async () => {
+    try {
+      const res = await api.get('/admin/study-programs')
+      setPrograms(unwrapList(res))
+    } catch (err) {
+      setPageError(err)
+    }
+  }, [])
+
   useEffect(() => {
     fetchStudents()
   }, [fetchStudents])
+
+  useEffect(() => {
+    fetchPrograms()
+  }, [fetchPrograms])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -91,7 +106,7 @@ export function StudentsPage() {
   const openCreate = () => {
     setEditingId(null)
     setWasActive(true)
-    setForm(EMPTY_FORM)
+    setForm({ ...EMPTY_FORM, study_program_id: programs[0]?.id ?? '' })
     setFormError(null)
     setModalOpen(true)
   }
@@ -105,7 +120,7 @@ export function StudentsPage() {
       name: s.name,
       password: '',
       student_number: s.student_number,
-      study_program: s.study_program,
+      study_program_id: s.study_program_id,
       cohort_year: s.cohort_year || new Date().getFullYear(),
       max_credits: s.max_credits ?? 24,
       is_active: Boolean(s.is_active),
@@ -126,7 +141,7 @@ export function StudentsPage() {
         username: form.username.trim(),
         name: form.name.trim(),
         student_number: form.student_number.trim(),
-        study_program: form.study_program.trim(),
+        study_program_id: Number(form.study_program_id),
         cohort_year: Number(form.cohort_year),
         max_credits: Number(form.max_credits),
         is_active: Boolean(form.is_active),
@@ -254,7 +269,7 @@ export function StudentsPage() {
             Kelola akun mahasiswa, batas SKS, dan status keaktifan login.
           </p>
         </div>
-        <LoadingButton icon={Plus} onClick={openCreate}>
+        <LoadingButton icon={Plus} onClick={openCreate} disabled={!programs.length} title={!programs.length ? 'Tambahkan program studi terlebih dahulu.' : undefined}>
           Tambah Mahasiswa
         </LoadingButton>
       </div>
@@ -368,15 +383,22 @@ export function StudentsPage() {
               label="Program Studi"
               htmlFor="st-prodi"
               required
-              error={fieldErrors.study_program?.[0]}
+              error={fieldErrors.study_program_id?.[0]}
             >
-              <input
+              <select
                 id="st-prodi"
-                type="text"
-                value={form.study_program}
-                onChange={(e) => setForm({ ...form, study_program: e.target.value })}
-                className={getControlClass(Boolean(fieldErrors.study_program))}
-              />
+                value={form.study_program_id}
+                onChange={(e) => setForm({ ...form, study_program_id: e.target.value })}
+                className={getControlClass(Boolean(fieldErrors.study_program_id))}
+                disabled={!programs.length}
+              >
+                <option value="">Pilih program studi</option>
+                {programs.map((program) => (
+                  <option key={program.id} value={program.id}>
+                    {program.name} — {program.faculty?.name}
+                  </option>
+                ))}
+              </select>
             </Field>
 
             <div className="grid grid-cols-2 gap-3">

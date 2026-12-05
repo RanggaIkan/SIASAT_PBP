@@ -127,7 +127,7 @@ export function AssignmentsPage() {
     <div className="space-y-5">
       <div>
         <h2 className="font-heading text-xl font-semibold text-[#1E293B]">Tugas</h2>
-        <p className="text-sm text-[#64748B]">Tugas dari kelas yang KRS-nya sudah dikonfirmasi.</p>
+        <p className="text-sm text-[#64748B]">Tugas dari kelas yang KST-nya sudah dikonfirmasi.</p>
       </div>
 
       {pageError && <AlertBanner error={pageError} onDismiss={() => setPageError(null)} />}

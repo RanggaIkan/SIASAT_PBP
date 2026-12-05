@@ -85,7 +85,7 @@ export function TranscriptView({ data, loading = false, error = null }) {
                 <span className="text-sm font-normal text-[#64748B]">SKS</span>
               </p>
               <p className="mt-1 text-xs text-[#64748B]">
-                KRS terkonfirmasi semester ini
+                KST terkonfirmasi semester ini
               </p>
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-[#64748B]">
@@ -131,7 +131,7 @@ export function TranscriptView({ data, loading = false, error = null }) {
             <EmptyState
               icon={BookOpen}
               title="Belum ada mata kuliah"
-              description="Belum ada mata kuliah pada KRS terkonfirmasi untuk semester ini."
+              description="Belum ada mata kuliah pada KST terkonfirmasi untuk semester ini."
             />
           </div>
         ) : (

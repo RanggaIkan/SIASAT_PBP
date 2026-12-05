@@ -54,7 +54,7 @@ class ClassSessionAttendanceService
         $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
 
         $items = StudyPlanItem::query()
-            ->with(['studyPlan.student.user'])
+            ->with(['studyPlan.student.user', 'studyPlan.student.program'])
             ->where('course_class_id', $courseClass->id)
             ->whereHas('studyPlan', fn ($query) => $query->where('status', 'confirmed'))
             ->get()
@@ -278,6 +278,7 @@ class ClassSessionAttendanceService
                     ->where('sp.status', '=', 'confirmed');
             })
             ->join('students as st', 'st.id', '=', 'sp.student_id')
+            ->join('study_programs as prog', 'prog.id', '=', 'st.study_program_id')
             ->join('users as u', 'u.id', '=', 'st.user_id')
             ->leftJoin('attendances as att', function ($join) use ($session) {
                 $join->on('att.student_id', '=', 'st.id')
@@ -289,7 +290,7 @@ class ClassSessionAttendanceService
                 'st.id as student_id',
                 'st.student_number',
                 'u.name',
-                'st.study_program',
+                'prog.name as study_program',
                 'att.status',
                 'att.recorded_at',
                 'att.notes',

@@ -2,6 +2,8 @@ import React, { useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   BookOpen,
+  BookMarked,
+  Building2,
   CalendarDays,
   CalendarRange,
   CheckSquare,
@@ -13,16 +15,19 @@ import {
   Presentation,
   ScrollText,
   Users,
+  UserRound,
   UserSquare,
   X,
 } from 'lucide-react'
 
 const NAV_BY_ROLE = {
   admin: [
+    { label: 'Fakultas', to: '/admin/faculties', icon: Building2 },
+    { label: 'Program Studi', to: '/admin/study-programs', icon: BookMarked },
     { label: 'Mahasiswa', to: '/admin/students', icon: Users },
     { label: 'Dosen', to: '/admin/lecturers', icon: UserSquare },
     { label: 'Mata Kuliah', to: '/admin/courses', icon: BookOpen },
-    { label: 'Semester & KRS', to: '/admin/semesters', icon: CalendarRange },
+    { label: 'Semester & KST', to: '/admin/semesters', icon: CalendarRange },
     { label: 'Kelas Paralel', to: '/admin/classes', icon: LayoutGrid },
     { label: 'Monitoring KHS', to: '/admin/transcripts', icon: FileText },
     { label: 'Jejak Audit', to: '/admin/audit-logs', icon: ScrollText },
@@ -30,7 +35,7 @@ const NAV_BY_ROLE = {
   student: [
     { label: 'Jadwal Kuliah', to: '/student/schedule', icon: CalendarDays },
     { label: 'Presensi', to: '/student/attendance', icon: CheckSquare },
-    { label: 'Kartu Studi', to: '/student/study-plan', icon: FileText },
+    { label: 'Kartu Studi Tetap', to: '/student/study-plan', icon: FileText },
     { label: 'Tugas', to: '/student/assignments', icon: ClipboardList },
     { label: 'KHS', to: '/student/transcript', icon: GraduationCap },
     { label: 'Ambil Mata Kuliah', to: '/student/krs', icon: ClipboardList },
@@ -130,6 +135,27 @@ export function Sidebar({ role, open, onClose, onLogout }) {
       </nav>
 
       <div className="border-t border-slate-100 p-3">
+        {(role === 'student' || role === 'lecturer') && (
+          <NavLink
+            to={`/${role}/profile`}
+            onClick={onClose}
+            className={({ isActive }) =>
+              `mb-1 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40 ${
+                isActive
+                  ? 'bg-[#EEF2FF] text-[#4338CA] font-semibold'
+                  : 'text-[#64748B] hover:bg-slate-50 hover:text-[#1E293B] font-medium'
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <UserRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="flex-1">Profil</span>
+                {isActive && <span className="h-1.5 w-1.5 rounded-full bg-[#4F46E5]" aria-hidden="true" />}
+              </>
+            )}
+          </NavLink>
+        )}
         <button
           type="button"
           onClick={onLogout}

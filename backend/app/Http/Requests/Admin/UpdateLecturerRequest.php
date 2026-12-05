@@ -23,7 +23,7 @@ class UpdateLecturerRequest extends FormRequest
             'password' => ['nullable', 'string', 'min:6', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
             'lecturer_number' => ['required', 'string', 'max:30', Rule::unique('lecturers', 'lecturer_number')->ignore($lecturer->id)],
-            'faculty' => ['required', 'string', 'max:100'],
+            'faculty_id' => ['required', 'integer', 'exists:faculties,id'],
         ];
     }
 }

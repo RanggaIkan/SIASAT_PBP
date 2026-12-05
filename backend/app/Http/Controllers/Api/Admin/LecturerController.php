@@ -22,12 +22,12 @@ class LecturerController extends Controller
         $search = trim((string) $request->query('search', ''));
         $isActive = $request->query('is_active');
 
-        $lecturers = Lecturer::with('user:id,username,name,role,is_active')
+        $lecturers = Lecturer::with(['user:id,username,name,role,is_active', 'facultyRecord'])
             ->withCount('courseClasses')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('lecturer_number', 'like', "%{$search}%")
-                        ->orWhere('faculty', 'like', "%{$search}%")
+                        ->orWhereHas('facultyRecord', fn ($faculty) => $faculty->where('name', 'like', "%{$search}%"))
                         ->orWhereHas('user', function ($uq) use ($search) {
                             $uq->where('name', 'like', "%{$search}%")
                                 ->orWhere('username', 'like', "%{$search}%");

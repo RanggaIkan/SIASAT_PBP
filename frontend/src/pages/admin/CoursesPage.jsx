@@ -170,7 +170,7 @@ export function CoursesPage() {
               size="sm"
               icon={Trash2}
               disabled={inUse}
-              title={inUse ? 'Mata kuliah yang sudah dipakai pada kelas atau KRS tidak dapat dihapus.' : 'Hapus mata kuliah'}
+              title={inUse ? 'Mata kuliah yang sudah dipakai pada kelas atau KST tidak dapat dihapus.' : 'Hapus mata kuliah'}
               onClick={() => { setDeleteTarget(row); setDeleteError(null) }}
             >Hapus</LoadingButton>
           </div>
@@ -324,7 +324,7 @@ export function CoursesPage() {
       <DeleteConfirmModal
         isOpen={Boolean(deleteTarget)}
         title="Hapus mata kuliah?"
-        description={`Mata kuliah ${deleteTarget?.course_code || ''} ${deleteTarget?.course_name || ''} akan dihapus. Mata kuliah yang sudah dipakai pada kelas atau KRS tidak dapat dihapus.`}
+        description={`Mata kuliah ${deleteTarget?.course_code || ''} ${deleteTarget?.course_name || ''} akan dihapus. Mata kuliah yang sudah dipakai pada kelas atau KST tidak dapat dihapus.`}
         loading={deleting}
         error={deleteError}
         onClose={() => { if (!deleting) { setDeleteTarget(null); setDeleteError(null) } }}

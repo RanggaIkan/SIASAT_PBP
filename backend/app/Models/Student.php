@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Student extends Model
 {
@@ -14,10 +15,12 @@ class Student extends Model
     protected $fillable = [
         'user_id',
         'student_number',
-        'study_program',
+        'study_program_id',
         'cohort_year',
         'max_credits',
     ];
+
+    protected $appends = ['study_program'];
 
     protected function casts(): array
     {
@@ -30,6 +33,20 @@ class Student extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(StudyProgram::class);
+    }
+
+    public function getStudyProgramAttribute(): ?string
+    {
+        if ($this->relationLoaded('program')) {
+            return $this->getRelation('program')?->name;
+        }
+
+        return $this->program()->value('name');
     }
 
     public function studyPlans(): HasMany
@@ -45,5 +62,10 @@ class Student extends Model
     public function assignmentSubmissions(): HasMany
     {
         return $this->hasMany(AssignmentSubmission::class);
+    }
+
+    public function profile(): HasOne
+    {
+        return $this->hasOne(StudentProfile::class);
     }
 }

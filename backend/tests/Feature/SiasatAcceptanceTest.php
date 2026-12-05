@@ -287,7 +287,7 @@ class SiasatAcceptanceTest extends TestCase
             'username' => $user->username,
             'name' => $user->name,
             'student_number' => $student->student_number,
-            'study_program' => $student->study_program,
+            'study_program_id' => $student->study_program_id,
             'cohort_year' => $student->cohort_year,
             'is_active' => false,
         ])->assertStatus(200);

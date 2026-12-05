@@ -405,13 +405,13 @@ export function AttendancePage() {
           <EmptyState
             icon={CalendarDays}
             title="Belum ada jadwal kelas"
-            description="Konfirmasi KRS terlebih dahulu untuk dapat mengakses presensi perkuliahan."
+            description="Konfirmasi KST terlebih dahulu untuk dapat mengakses presensi perkuliahan."
             action={
               <Link
                 to="/student/krs"
                 className="inline-flex h-10 items-center justify-center rounded-xl bg-[#4F46E5] px-4 text-sm font-medium text-white transition hover:bg-[#4338CA]"
               >
-                Buka Halaman KRS
+                Buka Halaman KST
               </Link>
             }
           />

@@ -19,7 +19,7 @@ class StoreLecturerRequest extends FormRequest
             'password' => ['required', 'string', 'min:6', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
             'lecturer_number' => ['required', 'string', 'max:30', 'unique:lecturers,lecturer_number'],
-            'faculty' => ['required', 'string', 'max:100'],
+            'faculty_id' => ['required', 'integer', 'exists:faculties,id'],
         ];
     }
 }
