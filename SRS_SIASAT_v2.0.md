@@ -4,7 +4,7 @@
 
 | Informasi Dokumen | Keterangan |
 | :--- | :--- |
-| **Versi** | `2.5` — Baseline kebutuhan SIASAT, termasuk sinkronisasi nilai tugas ke komponen nilai berbobot. |
+| **Versi** | `2.6` — Baseline kebutuhan SIASAT, termasuk perubahan skema nilai setelah pengisian nilai dimulai. |
 | **Tanggal** | 19 November 2026 |
 | **Status** | Final Production-Ready Baseline (Acuan Implementasi & Pengujian). |
 | **Platform** | Aplikasi Web (*Single Page Application* + *RESTful API*) |
@@ -28,6 +28,7 @@
 | **2.3** | 4 Desember 2026 | Penambahan operasi hapus data master akademik dengan konfirmasi dan validasi referensi; semester aktif, kelas pada semester aktif/berriwayat, serta mata kuliah yang dipakai kelas atau KRS dilindungi dari penghapusan. |
 | **2.4** | 5 Desember 2026 | Dosen dapat memberi dan memperbarui nilai tugas (0–100) beserta umpan balik. Mahasiswa dapat melihat nilai dan umpan balik untuk pengumpulan miliknya. Perubahan link proyek menghapus penilaian sebelumnya agar dinilai ulang. |
 | **2.5** | 5 Desember 2026 | Tugas otomatis dipasangkan berurutan dengan komponen `Tugas 1`, `Tugas 2`, dan seterusnya yang tersedia; nilai tugas masuk ke komponen dan perhitungan berbobot. Bobot persen tetap diatur dosen. Komponen tanpa tugas tetap dapat dinilai manual, termasuk nilai praktik atau nilai dari Excel; skor manual yang sudah ada tidak ditimpa saat pemetaan awal. Penggantian link menghapus skor tugas dan skor komponen terkait selama nilai akhir belum dipublikasikan. |
+| **2.6** | 5 Desember 2026 | Dosen tetap dapat mengubah nama, bobot komponen, ambang nilai, dan menambah komponen setelah skor mulai diisi. Skor draft dihitung ulang saat skema disimpan. Komponen berisi skor tidak dapat dihapus; nilai akhir terpublikasi tetap dan dapat direvisi melalui alur revisi nilai. |
 
 ---
 
@@ -418,7 +419,8 @@ Setiap eksekusi aksi berikut wajib menulis catatan ke tabel `audit_logs` di dala
 6. Jika mahasiswa mengganti link proyek sebelum tenggat, nilai dan umpan balik sebelumnya dikosongkan dan pengumpulan kembali menunggu penilaian.
 7. Tugas boleh dihubungkan ke maksimal satu komponen penilaian pada kelas yang sama; satu komponen hanya boleh menerima nilai dari satu tugas. Saat skema disimpan, tugas yang belum terhubung dipasangkan berurutan ke komponen bernama `Tugas 1`, `Tugas 2`, dan seterusnya yang tersedia. Komponen dan bobotnya tetap diatur pada Penilaian Kelas, dan jumlah seluruh bobot harus tepat `100%`.
 8. Nilai tugas yang terhubung disinkronkan ke `assessment_scores` dan ikut perhitungan nilai akhir berbobot. Pemetaan awal mengisi komponen kosong dan mempertahankan nilai manual yang sudah ada. Nilai komponen yang tidak terhubung tetap dapat dimasukkan atau direvisi manual pada Penilaian Kelas.
-9. Komponen yang telah berisi nilai manual tidak dapat dihubungkan ke tugas agar nilai yang sudah ada tidak tertimpa. Penggantian link pada tugas yang terhubung menghapus skor tugas dan skor komponennya selama nilai akhir belum dipublikasikan; penggantian ditolak jika nilai akhir sudah dipublikasikan.
+9. Nama, bobot, ambang nilai, dan penambahan komponen dapat diubah setelah pengisian nilai dimulai. Perubahan skema menghitung ulang nilai draft yang sudah lengkap. Komponen yang sudah memiliki skor atau masih terhubung ke tugas tidak dapat dihapus; skor yang sudah ada tetap dipertahankan.
+10. Jika dosen memberi nilai pada tugas yang terhubung, nilai komponen mahasiswa tersebut mengikuti nilai tugas. Penggantian link pada tugas yang terhubung menghapus skor tugas dan skor komponennya selama nilai akhir belum dipublikasikan; penggantian ditolak jika nilai akhir sudah dipublikasikan.
 
 ### BR-24 — Penghapusan Aman Data Master Akademik
 1. Operasi hapus data master harus menampilkan konfirmasi di antarmuka dan tetap divalidasi di backend. Jika data masih dipakai, backend menolak dengan `409 Conflict` dan kode `MASTER_RECORD_IN_USE`.

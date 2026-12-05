@@ -328,8 +328,8 @@ export function LecturerAssignmentsPage() {
             htmlFor="assignment-component"
             error={fieldErrors.assessment_component_id?.[0]}
             helper={assessmentComponents.length > 0
-              ? 'Pilih komponen agar nilai tugas masuk ke perhitungan berbobot. Kosongkan untuk tugas yang dinilai manual di Penilaian Kelas.'
-              : 'Atur komponen dan bobot di Penilaian Kelas terlebih dahulu. Tugas ini tetap bisa dinilai terpisah.'}
+              ? 'Skor tugas masuk ke komponen ini. Bobot diatur di Penilaian Kelas.'
+              : 'Atur komponen di Penilaian Kelas.'}
           >
             <select
               id="assignment-component"
@@ -338,13 +338,13 @@ export function LecturerAssignmentsPage() {
               className={getControlClass(Boolean(fieldErrors.assessment_component_id))}
               disabled={Boolean(editingAssignment?.submissions?.some((submission) => submission.score !== null && submission.score !== undefined))}
             >
-              <option value="">Tidak dihubungkan</option>
+              <option value="">Tanpa komponen</option>
               {assessmentComponents.map((component) => {
                 const isUsedByAnotherAssignment = component.assignment_id
                   && Number(component.assignment_id) !== Number(editingAssignment?.id)
                 return (
                   <option key={component.id} value={component.id} disabled={Boolean(isUsedByAnotherAssignment)}>
-                    {component.name} · {component.weight}%{isUsedByAnotherAssignment ? ' · sudah terhubung' : ''}
+                    {component.name} · {component.weight}%{isUsedByAnotherAssignment ? ' · sudah dipakai' : ''}
                   </option>
                 )
               })}

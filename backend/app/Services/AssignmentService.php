@@ -272,8 +272,8 @@ class AssignmentService
             ->when($ignoreAssignmentId, fn ($query) => $query->where('id', '!=', $ignoreAssignmentId))
             ->exists();
         if ($alreadyUsed) {
-            ApiResponse::throwError('ASSESSMENT_COMPONENT_ALREADY_LINKED', 'Komponen ini sudah terhubung ke tugas lain.', 422, [
-                'assessment_component_id' => ['Setiap komponen tugas hanya dapat terhubung ke satu tugas.'],
+            ApiResponse::throwError('ASSESSMENT_COMPONENT_ALREADY_LINKED', 'Komponen ini sudah dipakai tugas lain.', 422, [
+                'assessment_component_id' => ['Pilih komponen nilai lain.'],
             ]);
         }
 
