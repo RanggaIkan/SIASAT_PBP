@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Award, CalendarClock, Download, ExternalLink, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Award, CalendarClock, ChevronDown, ClipboardList, Download, ExternalLink, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
 import { getLecturerAssignmentPreviewUrl, openLecturerAssignmentFile } from '../../lib/assignmentFiles'
 import { parseApiError } from '../../lib/apiError'
@@ -220,9 +220,9 @@ export function LecturerAssignmentsPage() {
       if (download) {
         await openLecturerAssignmentFile(submission, true)
       } else {
-        setPreview({ name: submission.file_name, mime: submission.file_mime_type, loading: true })
+        setPreview({ id: submission.id, name: submission.file_name, mime: submission.file_mime_type, loading: true })
         const url = await getLecturerAssignmentPreviewUrl(submission)
-        setPreview({ name: submission.file_name, mime: submission.file_mime_type, url })
+        setPreview(current => current?.id === submission.id ? { ...current, loading: false, url } : current)
       }
     } catch {
       setPreview(null)
@@ -269,70 +269,68 @@ export function LecturerAssignmentsPage() {
         <Card><EmptyState title="Belum ada tugas" description="Belum ada tugas untuk kelas ini." /></Card>
       ) : (
         <div className="space-y-3">
-          {assignments.map((assignment) => (
-            <Card key={assignment.id} padding="p-5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-heading text-base font-semibold text-[#1E293B]">{assignment.title}</h3>
-                    <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
-                      <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-                      Tenggat {formatWibDateTime(assignment.due_at)}
-                    </span>
+          {assignments.map((assignment) => {
+            const submissions = assignment.submissions || []
+            const pending = submissions.filter(item => item.score == null).length
+            return (
+              <Card key={assignment.id} padding="p-0">
+                <div className="flex flex-wrap items-start justify-between gap-4 p-5">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700"><ClipboardList size={20} aria-hidden="true" /></span>
+                    <div className="min-w-0">
+                      <h3 className="break-words font-heading text-lg font-semibold text-slate-800">{assignment.title}</h3>
+                      <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600"><CalendarClock size={14} /> Tenggat {formatWibDateTime(assignment.due_at)}</p>
+                      {assignment.description && <p className="mt-3 whitespace-pre-line break-words text-sm text-slate-600">{assignment.description}</p>}
+                    </div>
                   </div>
-                  {assignment.description && <p className="whitespace-pre-line text-sm text-[#64748B]">{assignment.description}</p>}
-                  {Array.isArray(assignment.submissions) && assignment.submissions.length > 0 && (
-                    <div className="mt-3 border-t border-slate-100 pt-3">
-                      <p className="mb-2 text-xs font-semibold text-[#475569]">Pengumpulan ({assignment.submissions.length})</p>
-                      <ul className="space-y-2">
-                        {assignment.submissions.map((submission) => (
-                          <li key={submission.id} className="flex flex-col gap-2 rounded-lg bg-slate-50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                            <span className="text-sm text-[#334155]">{submission.student?.user?.name || submission.student?.student_number || 'Mahasiswa'}</span>
-                            <div className="flex flex-wrap items-center gap-3">
-                              {submission.score !== null && submission.score !== undefined ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                                  <Award className="h-3.5 w-3.5" aria-hidden="true" />Nilai {Number(submission.score).toLocaleString('id-ID', { maximumFractionDigits: 2 })}
-                                </span>
-                              ) : (
-                                <span className="text-xs text-[#64748B]">Belum dinilai</span>
-                              )}
-                              {submission.file_name ? (
-                                <>
-                                  <span className="max-w-48 truncate text-xs text-[#64748B]">{submission.file_name}</span>
-                                  {['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(submission.file_mime_type) && (
-                                    <LoadingButton variant="secondary" size="sm" icon={FileText} onClick={() => openFile(submission)}>
-                                      Preview
-                                    </LoadingButton>
-                                  )}
-                                  <LoadingButton variant="secondary" size="sm" icon={Download} onClick={() => openFile(submission, true)}>
-                                    Unduh
-                                  </LoadingButton>
-                                </>
-                              ) : (
-                                <a href={submission.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">
-                                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Buka link
-                                </a>
-                              )}
-                              <LoadingButton variant="secondary" size="sm" icon={Award} onClick={() => openGrade(submission)}>
-                                {submission.score !== null && submission.score !== undefined ? 'Ubah nilai' : 'Beri nilai'}
-                              </LoadingButton>
+                  <div className="flex gap-2">
+                    <LoadingButton variant="secondary" size="sm" icon={Pencil} onClick={() => openEdit(assignment)}>Ubah</LoadingButton>
+                    <LoadingButton variant="danger" size="sm" icon={Trash2} onClick={() => setDeleteTarget(assignment)}>Hapus</LoadingButton>
+                  </div>
+                </div>
+                {submissions.length === 0 ? (
+                  <p className="border-t border-slate-100 px-5 py-3 text-sm text-slate-500">Belum ada pengumpulan.</p>
+                ) : (
+                  <details className="group border-t border-slate-200">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 rounded-b-xl px-5 py-3 hover:bg-slate-50 focus-visible:outline-indigo-600">
+                      <ChevronDown size={16} aria-hidden="true" className="-rotate-90 text-slate-500 group-open:rotate-0" />
+                      <span className="text-sm font-semibold text-slate-800">Pengumpulan ({submissions.length})</span>
+                      <span className="ml-auto text-right text-xs text-slate-600">{pending ? `${pending} belum dinilai` : 'Semua sudah dinilai'}</span>
+                    </summary>
+                    <ul className="divide-y divide-slate-100 border-t border-slate-100 px-5">
+                      {submissions.map(submission => {
+                        const student = submission.student
+                        const hasGrade = submission.score != null
+                        const canPreview = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(submission.file_mime_type)
+                        return (
+                          <li key={submission.id} className="grid items-center gap-x-5 gap-y-3 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-semibold text-slate-800">{student?.user?.name || 'Mahasiswa'}</p>
+                              <p className="text-xs text-slate-500">{student?.student_number}</p>
+                            </div>
+                            {submission.file_name ? (
+                              <div className="flex min-w-0 items-center gap-1 rounded-lg border border-slate-200">
+                                <button type="button" title={submission.file_name} onClick={() => openFile(submission, !canPreview)} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-2 text-left text-sm text-indigo-700 hover:bg-indigo-50">
+                                  <FileText size={18} className="shrink-0" /><span className="truncate">{submission.file_name}</span>
+                                </button>
+                                {canPreview && <button type="button" title="Unduh berkas" aria-label={`Unduh ${submission.file_name}`} onClick={() => openFile(submission, true)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><Download size={16} /></button>}
+                              </div>
+                            ) : (
+                              <a href={submission.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700 hover:underline"><ExternalLink size={16} /> Buka link pengumpulan</a>
+                            )}
+                            <div className="flex items-center justify-between gap-3">
+                              <span className={`text-xs font-semibold ${hasGrade ? 'text-emerald-700' : 'text-amber-700'}`}>{hasGrade ? `Nilai ${Number(submission.score).toLocaleString('id-ID')}` : 'Belum dinilai'}</span>
+                              <LoadingButton variant={hasGrade ? 'secondary' : 'primary'} size="sm" icon={Award} onClick={() => openGrade(submission)}>{hasGrade ? 'Ubah nilai' : 'Beri nilai'}</LoadingButton>
                             </div>
                           </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {(!Array.isArray(assignment.submissions) || assignment.submissions.length === 0) && (
-                    <p className="mt-3 text-xs text-[#64748B]">Belum ada mahasiswa mengirim link proyek.</p>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <LoadingButton variant="secondary" size="sm" icon={Pencil} onClick={() => openEdit(assignment)}>Ubah</LoadingButton>
-                  <LoadingButton variant="danger" size="sm" icon={Trash2} onClick={() => setDeleteTarget(assignment)}>Hapus</LoadingButton>
-                </div>
-              </div>
-            </Card>
-          ))}
+                        )
+                      })}
+                    </ul>
+                  </details>
+                )}
+              </Card>
+            )
+          })}
         </div>
       )}
 
@@ -476,7 +474,8 @@ export function LecturerAssignmentsPage() {
       <Modal isOpen={Boolean(preview)} onClose={() => setPreview(null)} variant="viewer" title={preview?.name || 'Pratinjau berkas'}>
         {preview?.loading ? <div className="flex h-full items-center justify-center text-sm text-white/70">Memuat berkas...</div>
           : preview?.mime === 'application/pdf' ? <PdfViewer url={preview.url} filename={preview.name} />
-            : preview?.url ? <iframe title={`Pratinjau ${preview.name}`} src={preview.url} className="h-full w-full bg-[#202124]" /> : null}
+            : preview?.mime === 'video/mp4' ? <video controls playsInline src={preview.url} className="h-full w-full object-contain" />
+            : preview?.url ? <img alt={preview.name} src={preview.url} className="h-full w-full object-contain" /> : null}
       </Modal>
     </div>
   )
