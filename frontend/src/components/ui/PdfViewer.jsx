@@ -52,25 +52,19 @@ export function PdfViewer({ url, filename }) {
 
   useEffect(() => {
     let active = true
-    let loadingTask
-    const controller = new AbortController()
-    fetch(url, { signal: controller.signal, headers: { Accept: 'application/pdf' } }).then(async (response) => {
-      if (!response.ok) throw new Error(`PDF request failed (${response.status})`)
-      return response.arrayBuffer()
-    }).then((data) => {
-      if (!active) return
-      loadingTask = getDocument({ data: new Uint8Array(data) })
-      return loadingTask.promise
-    }).then((pdf) => {
-      if (!pdf) return
+    const loadingTask = getDocument({
+      url,
+      rangeChunkSize: 256 * 1024,
+      isEvalSupported: false,
+    })
+    loadingTask.promise.then((pdf) => {
       if (!active) return
       setDocument(pdf)
       setPageCount(pdf.numPages)
     }).catch(() => active && setError(true))
     return () => {
       active = false
-      controller.abort()
-      loadingTask?.destroy()
+      loadingTask.destroy()
     }
   }, [url])
 
@@ -105,6 +99,7 @@ export function PdfViewer({ url, filename }) {
           const index = pageRefs.current.findIndex(el => el && el.getBoundingClientRect().bottom > top)
           if (index >= 0) setPageNumber(index + 1)
         }}>
+          {!document && <p role="status" className="mt-8 text-center text-sm text-white/70">Memuat PDF…</p>}
           {Array.from({length: pageCount}, (_, i) => <div key={i} ref={el => {pageRefs.current[i] = el}} className="mx-auto mb-3 w-fit shadow-lg"><PageCanvas pdf={document} number={i+1} width={width}/></div>)}
         </main>
       </div>

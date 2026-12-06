@@ -17,7 +17,7 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    'exposed_headers' => ['Accept-Ranges', 'Content-Range', 'Content-Length', 'Content-Encoding'],
 
     'max_age' => 0,
 
