@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\Student;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\BeginAssignmentUploadRequest;
 use App\Http\Requests\Student\SubmitAssignmentRequest;
+use App\Models\AssignmentFileDraft;
+use Illuminate\Support\Facades\DB;
 use App\Services\AssignmentUploadPolicy;
 use App\Services\AssignmentService;
 use App\Services\GoogleDriveStorageService;
@@ -171,19 +173,20 @@ class AssignmentController extends Controller
             }
             $this->uploadPolicy->verify($tempPath, $state['file_name'], $state['mime_type']);
             $this->scanFile($tempPath);
-            $oldFileId = \App\Models\AssignmentSubmission::query()
-                ->where('assignment_id', $state['assignment_id'])
-                ->where('student_id', $state['student_id'])
-                ->value('storage_file_id');
-            $submissionData = [
-                'id' => $uploadedId,
-                'name' => $state['file_name'],
-                'mime_type' => $state['mime_type'],
-                'size' => $total,
-            ];
-            $assignmentData = $this->assignmentService->submitFile(
-                $request->user(), (int) $state['assignment_id'], $submissionData
-            );
+            [$draft, $oldFileId] = DB::transaction(function () use ($request, $state, $uploadedId, $total) {
+                $request->user()->student()->lockForUpdate()->firstOrFail();
+                $assignment = $this->assignmentService->assertStudentCanSubmit($request->user(), $state['assignment_id']);
+                $previous = $assignment->fileDrafts()->where('student_id', $state['student_id'])->lockForUpdate()->first();
+                $previous?->delete();
+                $draft = $assignment->fileDrafts()->create([
+                    'student_id' => $state['student_id'],
+                    'storage_file_id' => $uploadedId,
+                    'file_name' => $state['file_name'],
+                    'file_mime_type' => $state['mime_type'],
+                    'file_size' => $total,
+                ]);
+                return [$draft, $previous?->storage_file_id];
+            });
         } catch (\Throwable $exception) {
             try { $this->drive->delete($uploadedId); } catch (\Throwable $cleanupError) { report($cleanupError); }
             Cache::forget($key);
@@ -197,7 +200,41 @@ class AssignmentController extends Controller
         }
         Cache::forget($key);
 
-        return ApiResponse::success(['complete' => true, 'assignment' => $assignmentData], 'Berkas tugas berhasil diunggah.');
+        return ApiResponse::success(['complete' => true, 'draft' => $draft], 'Berkas tugas berhasil diunggah.');
+    }
+
+    public function confirmDraft(Request $request, int $draftId): JsonResponse
+    {
+        [$assignment, $previous] = DB::transaction(function () use ($request, $draftId) {
+            $draft = AssignmentFileDraft::where('student_id', $request->user()->student?->id)
+                ->lockForUpdate()->findOrFail($draftId);
+            $assignment = $this->assignmentService->assertStudentCanSubmit($request->user(), $draft->assignment_id);
+            $previous = $assignment->submissions()->where('student_id', $draft->student_id)->value('storage_file_id');
+            $updated = $this->assignmentService->submitFile($request->user(), $assignment->id, [
+                'id' => $draft->storage_file_id,
+                'name' => $draft->file_name,
+                'mime_type' => $draft->file_mime_type,
+                'size' => $draft->file_size,
+            ]);
+            $draft->delete();
+            return [$updated, $previous];
+        });
+        if ($previous) {
+            try { $this->drive->delete($previous); } catch (\Throwable $exception) { report($exception); }
+        }
+        return ApiResponse::success($assignment, 'Tugas berhasil dikumpulkan.');
+    }
+
+    public function discardDraft(Request $request, int $draftId): JsonResponse
+    {
+        $fileId = DB::transaction(function () use ($request, $draftId) {
+            $draft = AssignmentFileDraft::where('student_id', $request->user()->student?->id)
+                ->lockForUpdate()->findOrFail($draftId);
+            $draft->delete();
+            return $draft->storage_file_id;
+        });
+        try { $this->drive->delete($fileId); } catch (\Throwable $exception) { report($exception); }
+        return ApiResponse::success(null, 'Lampiran dihapus.');
     }
 
     public function abortUpload(Request $request, string $uploadId): JsonResponse

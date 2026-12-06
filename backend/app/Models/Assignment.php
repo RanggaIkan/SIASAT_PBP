@@ -34,6 +34,11 @@ class Assignment extends Model
         return $this->belongsTo(AssessmentComponent::class);
     }
 
+    public function fileDrafts(): HasMany
+    {
+        return $this->hasMany(AssignmentFileDraft::class);
+    }
+
     public function submissions(): HasMany
     {
         return $this->hasMany(AssignmentSubmission::class);

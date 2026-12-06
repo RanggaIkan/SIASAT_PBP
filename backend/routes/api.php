@@ -110,6 +110,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/assignments/{assignmentId}/submission-uploads', [StudentAssignmentController::class, 'beginUpload'])->middleware('throttle:10,1');
         Route::put('/submission-uploads/{uploadId}', [StudentAssignmentController::class, 'uploadChunk'])->middleware('throttle:150,1');
         Route::delete('/submission-uploads/{uploadId}', [StudentAssignmentController::class, 'abortUpload'])->middleware('throttle:10,1');
+        Route::post('/assignment-file-drafts/{draftId}/confirm', [StudentAssignmentController::class, 'confirmDraft']);
+        Route::delete('/assignment-file-drafts/{draftId}', [StudentAssignmentController::class, 'discardDraft']);
+        Route::post('/assignment-file-drafts/{draftId}/file-link', [AssignmentSubmissionFileController::class, 'draftLink'])->middleware('throttle:20,1');
         Route::post('/assignment-submissions/{submissionId}/file-link', [AssignmentSubmissionFileController::class, 'studentLink'])->middleware('throttle:20,1');
         Route::get('/semesters', [CatalogController::class, 'semesters']);
         Route::get('/classes', [CatalogController::class, 'classes']);

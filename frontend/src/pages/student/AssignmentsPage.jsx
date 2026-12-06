@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Award, CalendarClock, Download, ExternalLink, FileText, Upload } from 'lucide-react'
+import { Award, CalendarClock, Download, ExternalLink, FileText, Image as ImageIcon, Video, Presentation, LoaderCircle, Paperclip, Send, X } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
-import { openAssignmentFile } from '../../lib/assignmentFiles'
+import { downloadDraft, getDraftPreviewUrl, getStudentAssignmentPreviewUrl, openAssignmentFile } from '../../lib/assignmentFiles'
 import { formatWibDateTime } from '../../lib/datetime'
+import { PdfViewer } from '../../components/ui/PdfViewer'
 import {
   AlertBanner,
   Card,
   EmptyState,
   Field,
   LoadingButton,
+  Modal,
   SkeletonList,
   StatusBadge,
   Tabs,
@@ -23,19 +25,40 @@ function getSubmissionErrorMessage(error, fallback) {
   return fallback
 }
 
+function AttachmentCard({ file, onOpen, onRemove, disabled }) {
+  const ext = file.file_name.split('.').pop().toUpperCase()
+  const [Icon, color] = file.file_mime_type.startsWith('image/') ? [ImageIcon, 'bg-emerald-50 text-emerald-700']
+    : file.file_mime_type.startsWith('video/') ? [Video, 'bg-violet-50 text-violet-700']
+    : ext.startsWith('PPT') ? [Presentation, 'bg-orange-50 text-orange-700']
+    : ext === 'PDF' ? [FileText, 'bg-red-50 text-red-700'] : [FileText, 'bg-blue-50 text-blue-700']
+  return (
+    <div className="flex w-full items-center rounded-lg border border-slate-200 bg-white">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-slate-50">
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-md ${color}`}><Icon size={23} aria-hidden="true" /></span>
+        <span className="min-w-0"><span className="block truncate text-sm font-semibold">{file.file_name}</span>
+          <span className="text-xs text-slate-500">{ext} · {Math.max(1, Math.ceil(file.file_size / 1024)).toLocaleString('id-ID')} KB</span>
+        </span>
+      </button>
+      {onRemove && <button type="button" aria-label="Hapus lampiran draf" disabled={disabled} onClick={onRemove} className="mr-1 rounded-md p-2 text-slate-500 hover:bg-slate-100"><X size={16} /></button>}
+    </div>
+  )
+}
+
 export function AssignmentsPage() {
   const { showToast } = useToast()
   const [assignments, setAssignments] = useState([])
   const [submissionDrafts, setSubmissionDrafts] = useState({})
-  const [selectedFiles, setSelectedFiles] = useState({})
   const [editingSubmissionIds, setEditingSubmissionIds] = useState({})
   const [submittingId, setSubmittingId] = useState(null)
-  const [uploadProgress, setUploadProgress] = useState({})
+  const [activeUpload, setActiveUpload] = useState(null)
   const [submissionErrors, setSubmissionErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState(null)
   const [selectedCourse, setSelectedCourse] = useState('all')
   const [activeTab, setActiveTab] = useState('recent')
+  const [confirmation, setConfirmation] = useState(null)
+  const [attachmentModes, setAttachmentModes] = useState({})
+  const [preview, setPreview] = useState(null)
 
   const courses = useMemo(() => {
     const items = new Map()
@@ -96,6 +119,7 @@ export function AssignmentsPage() {
         if (active) {
           const list = unwrapList(response)
           setAssignments(list)
+          setEditingSubmissionIds(Object.fromEntries(list.filter(a => a.file_drafts?.length).map(a => [a.id, true])))
           setSubmissionDrafts(Object.fromEntries(list.map((assignment) => [
             assignment.id,
             assignment.submissions?.[0]?.drive_url || '',
@@ -111,8 +135,7 @@ export function AssignmentsPage() {
     return () => { active = false }
   }, [])
 
-  const submitProjectLink = async (assignment) => {
-    const driveUrl = (submissionDrafts[assignment.id] || '').trim()
+  const submitProjectLink = async (assignment, driveUrl) => {
     setSubmittingId(assignment.id)
     setSubmissionErrors((current) => ({ ...current, [assignment.id]: null }))
     try {
@@ -138,8 +161,7 @@ export function AssignmentsPage() {
     }
   }
 
-  const submitProjectFile = async (assignment) => {
-    const file = selectedFiles[assignment.id]
+  const submitProjectFile = async (assignment, file) => {
     if (!file) return
     const extension = file.name.split('.').pop()?.toLowerCase()
     const mimeTypeByExtension = {
@@ -164,6 +186,10 @@ export function AssignmentsPage() {
     }
     const maxBytes = extension === 'mp4' ? 500 * 1024 * 1024
       : ['jpg', 'jpeg', 'png', 'webp'].includes(extension) ? 20 * 1024 * 1024 : 50 * 1024 * 1024
+    if (file.size === 0) {
+      setSubmissionErrors(current => ({ ...current, [assignment.id]: { type: 'file', message: 'Berkas kosong.' } }))
+      return
+    }
     if (file.size > maxBytes) {
       setSubmissionErrors((current) => ({
         ...current,
@@ -177,7 +203,10 @@ export function AssignmentsPage() {
     }
     setSubmittingId(assignment.id)
     setSubmissionErrors((current) => ({ ...current, [assignment.id]: null }))
-    setUploadProgress((current) => ({ ...current, [assignment.id]: 0 }))
+    const reportProgress = (phase, percent = 0) => {
+      setActiveUpload({ assignmentId: assignment.id, name: file.name, phase, percent })
+    }
+    reportProgress('preparing')
     let uploadId = null
     try {
       const started = unwrapData(await api.post(`/student/assignments/${assignment.id}/submission-uploads`, {
@@ -188,10 +217,12 @@ export function AssignmentsPage() {
       uploadId = started.upload_id
       const chunkSize = started.chunk_size
       let offset = started.next_offset || 0
-      let completedAssignment = null
+      let draft = null
 
       while (offset < file.size) {
-        const end = Math.min(offset + chunkSize, file.size)
+        const start = offset
+        reportProgress('uploading', Math.floor(start * 100 / file.size))
+        const end = Math.min(start + chunkSize, file.size)
         const response = await api.put(`/student/submission-uploads/${uploadId}`, file.slice(offset, end), {
           timeout: 1_200_000,
           headers: {
@@ -199,30 +230,22 @@ export function AssignmentsPage() {
             'Content-Range': `bytes ${offset}-${end - 1}/${file.size}`,
           },
           onUploadProgress: (event) => {
-            const percent = Math.min(99, Math.round(((offset + (event.loaded || 0)) / file.size) * 100))
-            setUploadProgress((current) => ({ ...current, [assignment.id]: percent }))
+            const bytesSent = start + Math.min(event.loaded, end - start)
+            if (bytesSent === file.size) reportProgress('processing')
+            else reportProgress('uploading', Math.floor(bytesSent * 100 / file.size))
           },
         })
         const result = unwrapData(response)
         if (result?.complete) {
-          completedAssignment = result.assignment
+          draft = result.draft
           offset = file.size
           break
         }
         offset = Number(result?.next_offset ?? end)
-        setUploadProgress((current) => ({ ...current, [assignment.id]: Math.min(99, Math.round((offset / file.size) * 100)) }))
       }
-      if (!completedAssignment) throw new Error('Upload belum selesai.')
-
-      const updated = completedAssignment
-      const submission = updated?.submissions?.[0]
-      setAssignments((current) => current.map((item) => item.id === assignment.id
-        ? { ...item, submissions: submission ? [submission] : item.submissions }
-        : item))
-      setSelectedFiles((current) => ({ ...current, [assignment.id]: null }))
-      setEditingSubmissionIds((current) => ({ ...current, [assignment.id]: false }))
-      if (activeTab === 'recent') setActiveTab('submitted')
-      showToast('Berkas tugas berhasil diunggah.')
+      if (!draft) throw new Error('Upload belum selesai.')
+      setAssignments(current => current.map(item => item.id === assignment.id ? { ...item, file_drafts: [draft] } : item))
+      showToast('Lampiran siap dikumpulkan.')
     } catch (error) {
       if (uploadId) {
         try { await api.delete(`/student/submission-uploads/${uploadId}`) } catch { /* Session may have expired. */ }
@@ -236,14 +259,45 @@ export function AssignmentsPage() {
       }))
     } finally {
       setSubmittingId(null)
-      setUploadProgress((current) => ({ ...current, [assignment.id]: null }))
+      setActiveUpload(null)
     }
   }
 
-  const openFile = async (submission, download = false) => {
+  const finishDraft = async (assignment, draft, discard = false) => {
+    setSubmittingId(assignment.id)
+    setSubmissionErrors(current => ({ ...current, [assignment.id]: null }))
     try {
-      await openAssignmentFile(submission, download)
+      const path = `/student/assignment-file-drafts/${draft.id}`
+      let updated = {}
+      if (discard) {
+        await api.delete(path)
+      } else {
+        updated = unwrapData(await api.post(`${path}/confirm`))
+        setEditingSubmissionIds(current => ({ ...current, [assignment.id]: false }))
+        if (activeTab === 'recent') setActiveTab('submitted')
+        showToast('Tugas berhasil dikumpulkan.')
+      }
+      setAssignments(current => current.map(item => item.id === assignment.id ? { ...item, ...updated, file_drafts: [] } : item))
+    } catch (error) {
+      setSubmissionErrors(current => ({ ...current, [assignment.id]: { type: 'file', message: getSubmissionErrorMessage(error, 'Lampiran gagal diperbarui.') } }))
+    } finally {
+      setSubmittingId(null)
+    }
+  }
+
+  const openFile = async (submission, download = false, draft = false) => {
+    try {
+      if (download) {
+        await openAssignmentFile(submission, true)
+      } else if (!['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'video/mp4'].includes(submission.file_mime_type)) {
+        setPreview({ name: submission.file_name, office: submission, draft })
+      } else {
+        setPreview({ name: submission.file_name, mime: submission.file_mime_type, loading: true })
+        const url = await (draft ? getDraftPreviewUrl(submission) : getStudentAssignmentPreviewUrl(submission))
+        setPreview(current => current?.loading && current.name === submission.file_name ? { ...current, loading: false, url } : current)
+      }
     } catch {
+      setPreview(null)
       showToast('Berkas tugas tidak dapat dibuka.')
     }
   }
@@ -301,15 +355,20 @@ export function AssignmentsPage() {
             const submission = assignment.submissions?.[0] || null
             const isOverdue = new Date(assignment.due_at).getTime() < now
             const submissionError = submissionErrors[assignment.id]
+            const upload = activeUpload?.assignmentId === assignment.id ? activeUpload : null
+            const draft = assignment.file_drafts?.[0]
+            const mode = draft ? 'file' : attachmentModes[assignment.id] || (submission?.drive_url ? 'link' : 'file')
             const fileError = submissionError?.type === 'file' ? submissionError.message : undefined
             const linkError = submissionError?.type === 'link' ? submissionError.message : undefined
             return (
-              <Card key={assignment.id} padding="p-5">
+              <Card key={assignment.id} padding="p-0">
+                <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,38%)]">
+                <div className="p-5 sm:p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-medium text-[#4338CA]">
-                        {courseClass.course?.course_code || '—'} · Kelas {courseClass.class_code || '—'}
+                        {courseClass.course?.course_name || courseClass.course?.course_code || '—'} · Kelas {courseClass.class_code || '—'}
                       </span>
                       {courseClass.semester?.name && <span className="text-xs text-[#64748B]">{courseClass.semester.name}</span>}
                     </div>
@@ -321,12 +380,15 @@ export function AssignmentsPage() {
                         Tenggat {formatWibDateTime(assignment.due_at)}
                       </span>
                       <StatusBadge
-                        label={isOverdue ? 'Tenggat lewat' : 'Belum lewat tenggat'}
-                        tone={isOverdue ? 'rose' : 'emerald'}
+                        label={submission ? 'Dikumpulkan' : isOverdue ? 'Terlambat' : 'Belum dikumpulkan'}
+                        tone={submission ? 'emerald' : isOverdue ? 'rose' : 'neutral'}
                       />
                     </div>
                   </div>
                 </div>
+                </div>
+                <section className="min-w-0 border-t border-slate-200 p-5 lg:border-l lg:border-t-0">
+                  <h4 className="font-heading font-semibold text-slate-800">Tugas Anda</h4>
                 {submission && (
                   <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3" aria-live="polite">
                     {submission.score !== null && submission.score !== undefined ? (
@@ -345,12 +407,7 @@ export function AssignmentsPage() {
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     {submission.file_name ? (
                       <>
-                        <span className="max-w-full truncate text-xs text-[#64748B]">{submission.file_name}</span>
-                        {['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(submission.file_mime_type) && (
-                          <LoadingButton variant="secondary" size="sm" icon={FileText} onClick={() => openFile(submission)}>
-                            Preview
-                          </LoadingButton>
-                        )}
+                        <AttachmentCard file={submission} onOpen={() => openFile(submission)} />
                         <LoadingButton variant="secondary" size="sm" icon={Download} onClick={() => openFile(submission, true)}>
                           Unduh
                         </LoadingButton>
@@ -369,29 +426,48 @@ export function AssignmentsPage() {
                 ) : isOverdue ? (
                   <span className="text-xs text-[#64748B]">Tenggat lewat. Pengumpulan tidak dapat diubah.</span>
                 ) : (
-                  <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
-                    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); submitProjectFile(assignment) }}>
-                      <Field label="Unggah berkas" htmlFor={`assignment-file-${assignment.id}`} error={fileError}>
-                        <input
-                          id={`assignment-file-${assignment.id}`}
-                          type="file"
-                          accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.mp4,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/jpeg,image/png,image/webp,video/mp4"
-                          disabled={submittingId === assignment.id}
-                          onChange={(event) => setSelectedFiles((current) => ({ ...current, [assignment.id]: event.target.files?.[0] || null }))}
-                          className={`${getControlClass(Boolean(fileError))} file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs`}
-                        />
-                      </Field>
-                      <p className="text-xs text-[#64748B]">PDF/DOC/DOCX/PPT/PPTX 50 MB · Gambar 20 MB · MP4 500 MB</p>
-                      {uploadProgress[assignment.id] !== null && uploadProgress[assignment.id] !== undefined && (
-                        <p className="text-xs text-[#64748B]" role="status">Mengunggah {uploadProgress[assignment.id]}%</p>
-                      )}
-                      <LoadingButton type="submit" size="sm" icon={Upload} loading={submittingId === assignment.id} disabled={!selectedFiles[assignment.id]}>
-                        Unggah
-                      </LoadingButton>
-                    </form>
-                    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); submitProjectLink(assignment) }}>
-                    <Field label="Atau kirim link" htmlFor={`assignment-link-${assignment.id}`} error={linkError}>
-                      <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="mt-3 space-y-3">
+                    {!draft && <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
+                      {['file', 'link'].map(type => <button key={type} type="button" aria-pressed={mode === type} disabled={submittingId !== null}
+                        onClick={() => setAttachmentModes(current => ({ ...current, [assignment.id]: type }))}
+                        className={`flex-1 rounded-md py-1.5 text-xs font-semibold ${mode === type ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}>
+                        {type === 'file' ? 'Berkas' : 'Link'}
+                      </button>)}
+                    </div>}
+                    {mode === 'file' && <div className="space-y-2">
+                      {draft && <AttachmentCard file={draft} onOpen={() => openFile(draft, false, true)} onRemove={() => finishDraft(assignment, draft, true)} disabled={submittingId !== null} />}
+                      {!draft && !upload && <label className="relative flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-indigo-300 p-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50 focus-within:ring-2">
+                        <Paperclip size={16} aria-hidden="true" /> Tambahkan berkas
+                        <input type="file" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                          accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.mp4"
+                          disabled={submittingId !== null} onChange={event => {
+                            const file = event.target.files?.[0]
+                            event.target.value = ''
+                            submitProjectFile(assignment, file)
+                          }} />
+                      </label>}
+                      {!draft && !upload && <p className="text-xs text-slate-500">PDF/Word/PowerPoint 50 MB · Gambar 20 MB · MP4 500 MB</p>}
+                      {fileError && <p role="alert" className="text-xs text-red-600">{fileError}</p>}
+                      {upload && <div className="flex items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3">
+                        <LoaderCircle aria-hidden="true" size={22} className="shrink-0 text-indigo-600 motion-safe:animate-spin" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-slate-800">{upload.name}</p>
+                          <div className="mt-1 flex justify-between text-xs text-slate-600">
+                            <span role="status">{upload.phase === 'preparing' ? 'Menyiapkan unggahan…' : upload.phase === 'processing' ? 'Memproses berkas…' : 'Mengunggah…'}</span>
+                            {upload.phase === 'uploading' && <span className="tabular-nums">{upload.percent}%</span>}
+                          </div>
+                          {upload.phase === 'uploading' && <div role="progressbar" aria-label={`Mengunggah ${upload.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={upload.percent} className="mt-2 h-1 overflow-hidden rounded-full bg-indigo-100">
+                            <div className="h-full origin-left rounded-full bg-indigo-600 motion-safe:transition-transform motion-safe:duration-200" style={{ transform: `scaleX(${upload.percent / 100})` }} />
+                          </div>}
+                        </div>
+                      </div>}
+                      {draft && <><p className="text-xs text-slate-600">Draf · Belum dikirim ke dosen</p>
+                        <LoadingButton icon={Send} size="sm" disabled={submittingId !== null}
+                          onClick={() => setConfirmation({ assignment, draft })}>Kumpulkan tugas</LoadingButton></>}
+                    </div>}
+                    <form hidden={mode !== 'link'} className="space-y-2" onSubmit={(event) => { event.preventDefault(); setConfirmation({ assignment, link: submissionDrafts[assignment.id].trim() }) }}>
+                    <Field label="Link tugas" htmlFor={`assignment-link-${assignment.id}`} error={linkError}>
+                      <div className="space-y-2">
                         <input
                           id={`assignment-link-${assignment.id}`}
                           type="url"
@@ -405,12 +481,13 @@ export function AssignmentsPage() {
                           }}
                           className={`${getControlClass(Boolean(linkError))} min-w-0`}
                         />
-                        <LoadingButton type="submit" size="sm" loading={submittingId === assignment.id}>
-                          {submission ? 'Simpan link' : 'Kirim link'}
+                        <LoadingButton type="submit" size="sm" loading={submittingId === assignment.id} disabled={submittingId !== null || !submissionDrafts[assignment.id]?.trim()}>
+                          Tinjau pengumpulan
                         </LoadingButton>
                       </div>
                     </Field>
-                    {editingSubmissionIds[assignment.id] && (
+                    </form>
+                    {editingSubmissionIds[assignment.id] && !draft && (
                       <button
                         type="button"
                         disabled={submittingId === assignment.id}
@@ -424,9 +501,10 @@ export function AssignmentsPage() {
                         Batal
                       </button>
                     )}
-                  </form>
                   </div>
                 )}
+                </section>
+                </div>
               </Card>
             )
           })}
@@ -434,6 +512,32 @@ export function AssignmentsPage() {
           )}
         </div>
       )}
+      <Modal isOpen={Boolean(confirmation)} onClose={() => setConfirmation(null)} title={confirmation?.assignment.submissions?.length ? 'Ganti pengumpulan?' : 'Kumpulkan tugas?'}
+        footer={<>
+          <LoadingButton variant="secondary" onClick={() => setConfirmation(null)}>Kembali</LoadingButton>
+          <LoadingButton onClick={() => {
+            const { assignment, draft, link } = confirmation
+            setConfirmation(null)
+            if (draft) finishDraft(assignment, draft)
+            else submitProjectLink(assignment, link)
+          }}>Kirim ke dosen</LoadingButton>
+        </>}>
+        {confirmation && <div className="space-y-3">
+          <p className="font-semibold text-slate-800">{confirmation.assignment.title}</p>
+          <div className="break-words rounded-lg border border-slate-200 p-3 text-sm">{confirmation.draft?.file_name || confirmation.link}</div>
+          {confirmation.assignment.submissions?.length > 0 && <p className="text-sm text-slate-600">Lampiran ini akan menggantikan pengumpulan sebelumnya.</p>}
+        </div>}
+      </Modal>
+      <Modal isOpen={Boolean(preview)} onClose={() => setPreview(null)} variant="viewer" title={preview?.name || 'Pratinjau berkas'}>
+        {preview?.loading ? <div className="flex h-full items-center justify-center text-sm text-white/70">Memuat berkas...</div>
+          : preview?.office ? <div className="grid h-full place-content-center justify-items-center gap-3 text-white">
+              <FileText size={32} /><p>Buka dokumen ini di Word atau PowerPoint.</p>
+              <LoadingButton onClick={() => (preview.draft ? downloadDraft(preview.office) : openAssignmentFile(preview.office, true)).catch(() => showToast('Unduhan gagal.'))}>Unduh berkas</LoadingButton>
+            </div>
+          : preview?.mime === 'application/pdf' ? <PdfViewer url={preview.url} filename={preview.name} />
+            : preview?.mime === 'video/mp4' ? <video controls playsInline src={preview.url} aria-label={preview.name} className="h-full w-full object-contain" />
+            : preview?.url ? <img alt={preview.name} src={preview.url} className="h-full w-full object-contain" /> : null}
+      </Modal>
     </div>
   )
 }

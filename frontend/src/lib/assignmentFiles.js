@@ -25,10 +25,36 @@ async function openFile(path, download) {
   }
 }
 
+async function getPreviewUrl(path, submission) {
+  const response = await api.post(path, { download: false })
+  const apiBaseUrl = new URL(api.defaults.baseURL || '/api', window.location.origin)
+  const fileUrl = new URL(unwrapData(response).url, apiBaseUrl)
+  if (submission.file_mime_type === 'application/pdf') {
+    fileUrl.hash = 'toolbar=1&navpanes=0&zoom=100'
+  }
+  return fileUrl.href
+}
+
 export function openAssignmentFile(submission, download = false) {
   return openFile(`/student/assignment-submissions/${submission.id}/file-link`, download)
 }
 
+export function getDraftPreviewUrl(draft) {
+  return getPreviewUrl(`/student/assignment-file-drafts/${draft.id}/file-link`, draft)
+}
+
+export function downloadDraft(draft) {
+  return openFile(`/student/assignment-file-drafts/${draft.id}/file-link`, true)
+}
+
 export function openLecturerAssignmentFile(submission, download = false) {
   return openFile(`/lecturer/assignment-submissions/${submission.id}/file-link`, download)
+}
+
+export function getStudentAssignmentPreviewUrl(submission) {
+  return getPreviewUrl(`/student/assignment-submissions/${submission.id}/file-link`, submission)
+}
+
+export function getLecturerAssignmentPreviewUrl(submission) {
+  return getPreviewUrl(`/lecturer/assignment-submissions/${submission.id}/file-link`, submission)
 }

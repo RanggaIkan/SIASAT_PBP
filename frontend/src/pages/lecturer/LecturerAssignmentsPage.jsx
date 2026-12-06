@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Award, CalendarClock, Download, ExternalLink, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
-import { openLecturerAssignmentFile } from '../../lib/assignmentFiles'
+import { getLecturerAssignmentPreviewUrl, openLecturerAssignmentFile } from '../../lib/assignmentFiles'
 import { parseApiError } from '../../lib/apiError'
 import { formatWibDateTime, fromWibInputValue, toWibInputValue } from '../../lib/datetime'
 import { preventInvalidNumericKey, preventInvalidNumericPaste } from '../../lib/numericInput'
+import { PdfViewer } from '../../components/ui/PdfViewer'
 import {
   AlertBanner,
   Card,
@@ -42,6 +43,7 @@ export function LecturerAssignmentsPage() {
   const [gradeError, setGradeError] = useState(null)
   const [savingGrade, setSavingGrade] = useState(false)
   const [dueDateError, setDueDateError] = useState('')
+  const [preview, setPreview] = useState(null)
   const nowWibInput = toWibInputValue(new Date().toISOString())
   const minDueDate = nowWibInput.slice(0, 10)
   const minDueTime = nowWibInput.slice(11, 16)
@@ -215,8 +217,15 @@ export function LecturerAssignmentsPage() {
 
   const openFile = async (submission, download = false) => {
     try {
-      await openLecturerAssignmentFile(submission, download)
+      if (download) {
+        await openLecturerAssignmentFile(submission, true)
+      } else {
+        setPreview({ name: submission.file_name, mime: submission.file_mime_type, loading: true })
+        const url = await getLecturerAssignmentPreviewUrl(submission)
+        setPreview({ name: submission.file_name, mime: submission.file_mime_type, url })
+      }
     } catch {
+      setPreview(null)
       showToast('Berkas tugas tidak dapat dibuka.')
     }
   }
@@ -462,6 +471,12 @@ export function LecturerAssignmentsPage() {
         </>}
       >
         <p className="text-sm text-[#64748B]">Tugas “{deleteTarget?.title}” akan dihapus dari kelas ini.</p>
+      </Modal>
+
+      <Modal isOpen={Boolean(preview)} onClose={() => setPreview(null)} variant="viewer" title={preview?.name || 'Pratinjau berkas'}>
+        {preview?.loading ? <div className="flex h-full items-center justify-center text-sm text-white/70">Memuat berkas...</div>
+          : preview?.mime === 'application/pdf' ? <PdfViewer url={preview.url} filename={preview.name} />
+            : preview?.url ? <iframe title={`Pratinjau ${preview.name}`} src={preview.url} className="h-full w-full bg-[#202124]" /> : null}
       </Modal>
     </div>
   )

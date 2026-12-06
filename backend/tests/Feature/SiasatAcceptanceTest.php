@@ -106,6 +106,40 @@ class SiasatAcceptanceTest extends TestCase
         return $res->json('data');
     }
 
+    public function test_uploaded_attachment_stays_private_until_confirmed(): void
+    {
+        $assignment = \App\Models\Assignment::create([
+            'course_class_id' => $this->cls('IF201', 'A')->id,
+            'title' => 'Tugas lampiran',
+            'due_at' => now()->addDay(),
+        ]);
+        $content = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLZkAAAAASUVORK5CYII=');
+        $size = strlen($content);
+        $drive = $this->mock(\App\Services\GoogleDriveStorageService::class);
+        $drive->shouldReceive('beginUpload')->once()->andReturn('test-session');
+        $drive->shouldReceive('uploadChunk')->once()->andReturn(
+            new \Illuminate\Http\Client\Response(new \GuzzleHttp\Psr7\Response(200, [], json_encode(['id' => 'private-file', 'size' => $size])))
+        );
+        $drive->shouldReceive('downloadTo')->once()->andReturnUsing(function ($id, $path) use ($content) {
+            file_put_contents($path, $content);
+        });
+        $start = $this->api('POST', "/api/student/assignments/{$assignment->id}/submission-uploads", 'student1', [
+            'file_name' => 'gambar.png', 'mime_type' => 'image/png', 'size' => $size,
+        ])->assertOk()->json('data.upload_id');
+        $result = $this->call('PUT', "/api/student/submission-uploads/$start", [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->token('student1'),
+            'HTTP_CONTENT_RANGE' => 'bytes 0-'.($size - 1).'/'.$size,
+            'CONTENT_TYPE' => 'application/octet-stream',
+        ], $content)->assertOk()->assertJsonPath('data.draft.file_name', 'gambar.png');
+        $draft = $result->json('data.draft.id');
+        $this->assertDatabaseMissing('assignment_submissions', ['assignment_id' => $assignment->id]);
+        $path = "/api/student/assignment-file-drafts/$draft";
+        $this->api('POST', "$path/file-link", 'student1')->assertOk();
+        $this->api('POST', "$path/confirm", 'student3')->assertNotFound();
+        $this->api('POST', "$path/confirm", 'student1')->assertOk()->assertJsonPath('data.submissions.0.file_name', 'gambar.png');
+        $this->assertDatabaseMissing('assignment_file_drafts', ['id' => $draft]);
+    }
+
     // ---------- AT-01 ----------
 
     public function test_at01_krs_draft_confirm_schedule_participants(): void

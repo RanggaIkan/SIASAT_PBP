@@ -87,7 +87,8 @@ class AssignmentService
         }
 
         $this->findClassAndAuthorize($user, (int) $assignment->course_class_id);
-        $fileIds = $assignment->submissions()->whereNotNull('storage_file_id')->pluck('storage_file_id');
+        $fileIds = $assignment->submissions()->whereNotNull('storage_file_id')->pluck('storage_file_id')
+            ->concat($assignment->fileDrafts()->pluck('storage_file_id'));
         $assignment->delete();
         foreach ($fileIds as $fileId) {
             try {
@@ -162,6 +163,7 @@ class AssignmentService
                 'courseClass.course',
                 'courseClass.lecturer.user',
                 'courseClass.semester',
+                'fileDrafts' => fn ($query) => $query->where('student_id', $student->id),
                 'submissions' => fn ($query) => $query->where('student_id', $student->id),
             ])
             ->whereHas('courseClass.studyPlanItems.studyPlan', fn ($query) => $query

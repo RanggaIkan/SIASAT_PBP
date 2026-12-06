@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Models\AssignmentFileDraft;
 use App\Services\AssignmentService;
 use App\Services\GoogleDriveStorageService;
 use App\Support\ApiResponse;
@@ -26,6 +27,19 @@ class AssignmentSubmissionFileController extends Controller
         return $this->createLink($request, $submissionId, 'student');
     }
 
+    private function studentDraft(User $user, int $id): AssignmentFileDraft
+    {
+        $draft = AssignmentFileDraft::where('student_id', $user->student?->id)->findOrFail($id);
+        $this->assignmentService->assertStudentCanSubmit($user, $draft->assignment_id);
+        return $draft;
+    }
+
+    public function draftLink(Request $request, int $draftId): JsonResponse
+    {
+        $draft = $this->studentDraft($request->user(), $draftId);
+        return $this->issueLink($request, 'student', ['draft_id' => $draft->id]);
+    }
+
     public function lecturerLink(Request $request, int $submissionId): JsonResponse
     {
         return $this->createLink($request, $submissionId, 'lecturer');
@@ -43,7 +57,9 @@ class AssignmentSubmissionFileController extends Controller
         if (! $user || $user->role !== $state['role']) {
             ApiResponse::throwError('FORBIDDEN_ROLE', 'Akses berkas sudah tidak berlaku.', 403);
         }
-        $submission = $this->assignmentService->submissionFileFor($user, (int) $state['submission_id']);
+        $submission = isset($state['draft_id'])
+            ? $this->studentDraft($user, $state['draft_id'])
+            : $this->assignmentService->submissionFileFor($user, (int) $state['submission_id']);
         if (! $submission->storage_file_id) {
             ApiResponse::throwError('FILE_NOT_FOUND', 'Berkas tugas tidak ditemukan.', 404);
         }
@@ -98,11 +114,16 @@ class AssignmentSubmissionFileController extends Controller
             ApiResponse::throwError('FILE_NOT_FOUND', 'Berkas tugas tidak ditemukan.', 404);
         }
 
+        return $this->issueLink($request, $role, ['submission_id' => $submission->id]);
+    }
+
+    private function issueLink(Request $request, string $role, array $target): JsonResponse
+    {
         $token = Str::random(64);
         Cache::put('assignment-file-link:'.hash('sha256', $token), [
             'user_id' => $request->user()->id,
             'role' => $role,
-            'submission_id' => $submission->id,
+            ...$target,
             'download' => $request->boolean('download'),
         ], now()->addMinutes(30));
 
