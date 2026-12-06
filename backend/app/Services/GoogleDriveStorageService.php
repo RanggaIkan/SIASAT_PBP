@@ -52,7 +52,7 @@ class GoogleDriveStorageService
     public function downloadTo(string $fileId, string $path): void
     {
         $response = Http::timeout(900)->withToken($this->accessToken())
-            ->withOptions(['sink' => $path, 'stream' => true])
+            ->withOptions(['sink' => $path])
             ->get(self::API.'/files/'.rawurlencode($fileId), ['alt' => 'media']);
         if (! $response->successful()) {
             throw new RuntimeException('Google Drive gagal mengambil berkas.');

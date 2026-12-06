@@ -7,7 +7,7 @@ Unggahan SIASAT disimpan sebagai file privat di My Drive akun Google yang mengiz
 1. Aktifkan Google Drive API pada Google Cloud project dan buat OAuth client tipe Web.
 2. Siapkan OAuth consent dan OAuth client tipe Web; dapatkan refresh token offline untuk akun Drive pemilik berkas dengan scope `drive.file`.
 3. Isi `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, dan `GOOGLE_DRIVE_REFRESH_TOKEN` di environment backend.
-4. Pasang ClamAV dan pastikan perintah `clamscan` dapat dijalankan oleh proses PHP. Jika binary berbeda, isi `ASSIGNMENT_CLAMSCAN_BINARY`.
+4. Pemindaian ClamAV dikendalikan oleh `ASSIGNMENT_CLAMSCAN_ENABLED` dan nonaktif secara default. Untuk backend lokal tanpa scanner, biarkan `false`. Saat deploy, pasang ClamAV di host backend, pastikan `clamscan` dapat dijalankan oleh proses PHP, lalu set `ASSIGNMENT_CLAMSCAN_ENABLED=true`; jika binary berbeda, isi `ASSIGNMENT_CLAMSCAN_BINARY`.
 5. Jalankan migrasi backend. Batas PDF/DOC/DOCX/PPT/PPTX 50 MB, gambar 20 MB, dan MP4 500 MB.
 
 > Refresh token adalah rahasia. Jangan commit `.env`, token, atau file OAuth client ke repository. Rotasi token jika pernah terekspos.
@@ -17,7 +17,7 @@ Unggahan SIASAT disimpan sebagai file privat di My Drive akun Google yang mengiz
 - Drive API membuat file privat dan SIASAT tidak membuat izin `anyone` atau membagikan file ke email umum.
 - Preview dan unduh melalui endpoint backend yang perlu token SIASAT. Mahasiswa hanya dapat membuka pengumpulannya sendiri dan harus masih terdaftar pada KST terkonfirmasi; dosen hanya dapat membuka pengumpulan di kelas yang diampu.
 - PDF/DOC/DOCX/PPT/PPTX dibatasi 50 MB; JPG/JPEG/PNG/WebP 20 MB; MP4 500 MB. File dikirim per potongan 4 MiB ke sesi resumable Drive; URI upload hanya disimpan di cache backend.
-- Ekstensi dan MIME diperiksa sebelum upload. Sesudah upload, signature file diperiksa, PDF dengan aksi aktif umum dan dokumen Office bermacro ditolak, gambar dibatasi dimensinya, lalu ClamAV wajib berhasil memindai. Jika scanner gagal atau tidak tersedia, file dihapus dari Drive dan pengumpulan ditolak.
+- Ekstensi dan MIME diperiksa sebelum upload. Sesudah upload, signature file diperiksa; PDF yang memuat JavaScript, Launch, atau lampiran tertanam dan dokumen Office bermacro ditolak; gambar dibatasi dimensinya. Aksi pembuka PDF (`OpenAction`) yang hanya mengatur halaman awal tidak ditolak sendiri. Jika `ASSIGNMENT_CLAMSCAN_ENABLED=true`, ClamAV wajib berhasil memindai; jika scanner gagal atau tidak tersedia, file dihapus dari Drive dan pengumpulan ditolak. Saat pemindaian nonaktif, pemeriksaan malware dilewati.
 - Sesi upload dibatasi 10 permintaan per menit, potongan 150 per menit per pengguna/IP. Reverse proxy perlu mengizinkan body request sedikit di atas 4 MiB.
 - Pemindaian file akhir memakai direktori sementara server; sediakan ruang kosong setidaknya 500 MB per upload MP4 yang dipindai. Untuk beberapa instance backend, gunakan cache bersama agar sesi upload tersedia pada instance yang menerima potongan berikutnya.
 - Link pengumpulan tetap didukung untuk URL HTTP/HTTPS umum. Konten di balik link eksternal mengikuti izin layanan tujuan dan tidak dapat dipindai atau dikendalikan SIASAT.

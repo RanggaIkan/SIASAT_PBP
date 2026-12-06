@@ -16,6 +16,13 @@ import {
   useToast,
 } from '../../components/ui'
 
+function getSubmissionErrorMessage(error, fallback) {
+  const responseMessage = error?.response?.data?.message
+  if (typeof responseMessage === 'string' && responseMessage.trim()) return responseMessage
+  if (error?.request) return 'Server tidak merespons. Periksa koneksi backend lalu coba lagi.'
+  return fallback
+}
+
 export function AssignmentsPage() {
   const { showToast } = useToast()
   const [assignments, setAssignments] = useState([])
@@ -119,7 +126,13 @@ export function AssignmentsPage() {
       if (activeTab === 'recent') setActiveTab('submitted')
       showToast('Link proyek berhasil dikirim.')
     } catch (error) {
-      setSubmissionErrors((current) => ({ ...current, [assignment.id]: error }))
+      setSubmissionErrors((current) => ({
+        ...current,
+        [assignment.id]: {
+          type: 'link',
+          message: getSubmissionErrorMessage(error, 'Link pengumpulan gagal disimpan.'),
+        },
+      }))
     } finally {
       setSubmittingId(null)
     }
@@ -129,10 +142,36 @@ export function AssignmentsPage() {
     const file = selectedFiles[assignment.id]
     if (!file) return
     const extension = file.name.split('.').pop()?.toLowerCase()
+    const mimeTypeByExtension = {
+      pdf: 'application/pdf',
+      doc: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ppt: 'application/vnd.ms-powerpoint',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      png: 'image/png',
+      webp: 'image/webp',
+      mp4: 'video/mp4',
+    }
+    const mimeType = mimeTypeByExtension[extension]
+    if (!mimeType) {
+      setSubmissionErrors((current) => ({
+        ...current,
+        [assignment.id]: { type: 'file', message: 'Format berkas tidak didukung.' },
+      }))
+      return
+    }
     const maxBytes = extension === 'mp4' ? 500 * 1024 * 1024
       : ['jpg', 'jpeg', 'png', 'webp'].includes(extension) ? 20 * 1024 * 1024 : 50 * 1024 * 1024
     if (file.size > maxBytes) {
-      setSubmissionErrors((current) => ({ ...current, [assignment.id]: true }))
+      setSubmissionErrors((current) => ({
+        ...current,
+        [assignment.id]: {
+          type: 'file',
+          message: `Ukuran ${extension?.toUpperCase()} melewati batas ${Math.round(maxBytes / 1024 / 1024)} MB.`,
+        },
+      }))
       showToast(`Ukuran ${extension?.toUpperCase()} melewati batas ${Math.round(maxBytes / 1024 / 1024)} MB.`)
       return
     }
@@ -143,7 +182,7 @@ export function AssignmentsPage() {
     try {
       const started = unwrapData(await api.post(`/student/assignments/${assignment.id}/submission-uploads`, {
         file_name: file.name,
-        mime_type: file.type,
+        mime_type: mimeType,
         size: file.size,
       }))
       uploadId = started.upload_id
@@ -188,7 +227,13 @@ export function AssignmentsPage() {
       if (uploadId) {
         try { await api.delete(`/student/submission-uploads/${uploadId}`) } catch { /* Session may have expired. */ }
       }
-      setSubmissionErrors((current) => ({ ...current, [assignment.id]: error }))
+      setSubmissionErrors((current) => ({
+        ...current,
+        [assignment.id]: {
+          type: 'file',
+          message: getSubmissionErrorMessage(error, 'Berkas gagal diunggah.'),
+        },
+      }))
     } finally {
       setSubmittingId(null)
       setUploadProgress((current) => ({ ...current, [assignment.id]: null }))
@@ -255,6 +300,9 @@ export function AssignmentsPage() {
             const courseClass = assignment.course_class || {}
             const submission = assignment.submissions?.[0] || null
             const isOverdue = new Date(assignment.due_at).getTime() < now
+            const submissionError = submissionErrors[assignment.id]
+            const fileError = submissionError?.type === 'file' ? submissionError.message : undefined
+            const linkError = submissionError?.type === 'link' ? submissionError.message : undefined
             return (
               <Card key={assignment.id} padding="p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -323,14 +371,14 @@ export function AssignmentsPage() {
                 ) : (
                   <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
                     <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); submitProjectFile(assignment) }}>
-                      <Field label="Unggah berkas" htmlFor={`assignment-file-${assignment.id}`} error={submissionErrors[assignment.id] ? 'Berkas gagal diunggah. Periksa format dan ukuran berkas.' : undefined}>
+                      <Field label="Unggah berkas" htmlFor={`assignment-file-${assignment.id}`} error={fileError}>
                         <input
                           id={`assignment-file-${assignment.id}`}
                           type="file"
                           accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.mp4,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/jpeg,image/png,image/webp,video/mp4"
                           disabled={submittingId === assignment.id}
                           onChange={(event) => setSelectedFiles((current) => ({ ...current, [assignment.id]: event.target.files?.[0] || null }))}
-                          className={`${getControlClass(Boolean(submissionErrors[assignment.id]))} file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs`}
+                          className={`${getControlClass(Boolean(fileError))} file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs`}
                         />
                       </Field>
                       <p className="text-xs text-[#64748B]">PDF/DOC/DOCX/PPT/PPTX 50 MB · Gambar 20 MB · MP4 500 MB</p>
@@ -342,7 +390,7 @@ export function AssignmentsPage() {
                       </LoadingButton>
                     </form>
                     <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); submitProjectLink(assignment) }}>
-                    <Field label="Atau kirim link" htmlFor={`assignment-link-${assignment.id}`} error={submissionErrors[assignment.id] ? 'Pastikan link valid dan coba lagi.' : undefined}>
+                    <Field label="Atau kirim link" htmlFor={`assignment-link-${assignment.id}`} error={linkError}>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <input
                           id={`assignment-link-${assignment.id}`}
@@ -355,7 +403,7 @@ export function AssignmentsPage() {
                             setSubmissionDrafts((current) => ({ ...current, [assignment.id]: event.target.value }))
                             setSubmissionErrors((current) => ({ ...current, [assignment.id]: null }))
                           }}
-                          className={`${getControlClass(Boolean(submissionErrors[assignment.id]))} min-w-0`}
+                          className={`${getControlClass(Boolean(linkError))} min-w-0`}
                         />
                         <LoadingButton type="submit" size="sm" loading={submittingId === assignment.id}>
                           {submission ? 'Simpan link' : 'Kirim link'}

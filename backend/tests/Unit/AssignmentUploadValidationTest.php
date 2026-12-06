@@ -14,22 +14,66 @@ class AssignmentUploadValidationTest extends TestCase
     public function test_per_type_upload_limits_are_enforced(): void
     {
         $policy = new AssignmentUploadPolicy;
-        $policy->metadata('laporan.pdf', 'application/pdf', 52_428_800);
-        $policy->metadata('presentasi.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 52_428_800);
-        $policy->metadata('diagram.png', 'image/png', 20_971_520);
-        $policy->metadata('demo.mp4', 'video/mp4', 524_288_000);
+        $formats = [
+            ['laporan.pdf', 'application/pdf', 52_428_800],
+            ['laporan.doc', 'application/msword', 52_428_800],
+            ['laporan.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 52_428_800],
+            ['presentasi.ppt', 'application/vnd.ms-powerpoint', 52_428_800],
+            ['presentasi.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 52_428_800],
+            ['foto.jpg', 'image/jpeg', 20_971_520],
+            ['foto.jpeg', 'image/jpeg', 20_971_520],
+            ['diagram.png', 'image/png', 20_971_520],
+            ['animasi.webp', 'image/webp', 20_971_520],
+            ['demo.mp4', 'video/mp4', 524_288_000],
+        ];
 
-        foreach ([
-            ['laporan.pdf', 'application/pdf', 52_428_801],
-            ['diagram.png', 'image/png', 20_971_521],
-            ['demo.mp4', 'video/mp4', 524_288_001],
-        ] as [$name, $mime, $size]) {
+        foreach ($formats as [$name, $mime, $limit]) {
+            $this->assertSame($limit, $policy->metadata($name, $mime, $limit)['size']);
             try {
-                $policy->metadata($name, $mime, $size);
+                $policy->metadata($name, $mime, $limit + 1);
                 $this->fail("{$name} exceeded its limit without rejection.");
             } catch (HttpResponseException) {
                 $this->assertTrue(true);
             }
+        }
+    }
+
+    public function test_pdf_with_a_page_open_action_is_allowed(): void
+    {
+        $file = UploadedFile::fake()->createWithContent(
+            'tugas.pdf',
+            "%PDF-1.7\n1 0 obj << /Type /Catalog /OpenAction [2 0 R /Fit] >>\n%%EOF"
+        );
+
+        (new AssignmentUploadPolicy)->verify($file->getRealPath(), 'tugas.pdf', 'application/pdf');
+        $this->assertTrue(true);
+    }
+
+    public function test_pdf_stream_content_is_not_mistaken_for_an_active_action(): void
+    {
+        $file = UploadedFile::fake()->createWithContent(
+            'tugas.pdf',
+            "%PDF-1.7\n1 0 obj << /Length 48 >>\nstream\ncompressed-data /JS (ordinary text)\nendstream\nendobj\n%%EOF"
+        );
+
+        (new AssignmentUploadPolicy)->verify($file->getRealPath(), 'tugas.pdf', 'application/pdf');
+        $this->assertTrue(true);
+    }
+
+    public function test_compressed_pdf_object_stream_with_javascript_action_is_rejected(): void
+    {
+        $object = '<< /S /JavaScript /JS (app.alert(1)) >>';
+        $stream = gzcompress($object);
+        $file = UploadedFile::fake()->createWithContent(
+            'tugas.pdf',
+            "%PDF-1.7\n1 0 obj << /Type /ObjStm /Filter /FlateDecode /Length ".strlen($stream)." >>\nstream\n".$stream."\nendstream\nendobj\n%%EOF"
+        );
+
+        try {
+            (new AssignmentUploadPolicy)->verify($file->getRealPath(), 'tugas.pdf', 'application/pdf');
+            $this->fail('A compressed PDF JavaScript action was accepted.');
+        } catch (HttpResponseException) {
+            $this->assertTrue(true);
         }
     }
 

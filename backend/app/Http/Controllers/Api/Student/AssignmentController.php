@@ -165,6 +165,10 @@ class AssignmentController extends Controller
         try {
             set_time_limit(1200);
             $this->drive->downloadTo($uploadedId, $tempPath);
+            clearstatcache(true, $tempPath);
+            if (filesize($tempPath) !== $total) {
+                ApiResponse::throwError('UPLOAD_DOWNLOAD_INCOMPLETE', 'Salinan berkas dari Google Drive belum lengkap. Coba unggah kembali.', 502);
+            }
             $this->uploadPolicy->verify($tempPath, $state['file_name'], $state['mime_type']);
             $this->scanFile($tempPath);
             $oldFileId = \App\Models\AssignmentSubmission::query()
@@ -217,6 +221,10 @@ class AssignmentController extends Controller
 
     private function scanFile(string $path): void
     {
+        if (! config('cloudstorage.google.clamav_enabled')) {
+            return;
+        }
+
         $binary = config('cloudstorage.google.clamav_binary');
         if (! $binary) {
             ApiResponse::throwError('UPLOAD_SCAN_UNAVAILABLE', 'Pemindai keamanan berkas belum dikonfigurasi.', 503);

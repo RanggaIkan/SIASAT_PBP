@@ -106,25 +106,34 @@ class AssignmentUploadPolicy
 
     private function pdfHasActiveAction(string $path): bool
     {
-        $stream = fopen($path, 'rb');
-        if (! $stream) return true;
+        $contents = @file_get_contents($path);
+        if (! is_string($contents)) return true;
 
-        $tail = '';
-        while (! feof($stream)) {
-            $chunk = fread($stream, 1_048_576);
-            if (! is_string($chunk)) {
-                fclose($stream);
-                return true;
-            }
-            $scan = $tail.$chunk;
-            if (preg_match('/\/(?:JavaScript|JS|Launch|EmbeddedFile|OpenAction)\b/i', $scan)) {
-                fclose($stream);
-                return true;
-            }
-            $tail = substr($scan, -32);
-        }
+        // PDF streams often contain compressed or arbitrary binary data. Do not
+        // search those bytes as if they were PDF dictionary names; that causes
+        // ordinary documents to be rejected when random stream bytes match a
+        // forbidden word. Inspect dictionaries outside streams and decode the
+        // common FlateDecode object streams so compressed action dictionaries
+        // are still checked.
+        $scan = preg_replace_callback(
+            '/<<(.*?)>>\s*stream\r?\n(.*?)\r?\nendstream/s',
+            static function (array $matches): string {
+                $dictionary = $matches[1];
+                if (! preg_match('/\/FlateDecode\b/', $dictionary)) return '';
 
-        fclose($stream);
-        return false;
+                $decoded = @gzuncompress($matches[2]);
+                return is_string($decoded) ? "\n".$decoded."\n" : '';
+            },
+            $contents
+        );
+        if (! is_string($scan)) return true;
+
+        // Ignore PDF comments before matching action dictionaries.
+        $scan = preg_replace('/%[^\r\n]*/', '', $scan) ?? $scan;
+
+        return preg_match(
+            '/\/S\s*\/(?:JavaScript|Launch)\b|\/JS(?=\s*(?:\(|<|\d))|\/Type\s*\/EmbeddedFile\b/',
+            $scan
+        ) === 1;
     }
 }
