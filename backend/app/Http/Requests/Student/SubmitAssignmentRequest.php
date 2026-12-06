@@ -18,7 +18,7 @@ class SubmitAssignmentRequest extends FormRequest
                 'required',
                 'url',
                 'max:2048',
-                'regex:/^https:\/\/(drive\.google\.com|docs\.google\.com)(\/|$)/i',
+                'regex:/^https?:\/\//i',
             ],
         ];
     }

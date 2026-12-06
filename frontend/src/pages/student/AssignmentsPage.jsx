@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Award, CalendarClock, ExternalLink, FileText } from 'lucide-react'
+import { Award, CalendarClock, Download, ExternalLink, FileText, Upload } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
+import { openAssignmentFile } from '../../lib/assignmentFiles'
 import { formatWibDateTime } from '../../lib/datetime'
 import {
   AlertBanner,
@@ -19,8 +20,10 @@ export function AssignmentsPage() {
   const { showToast } = useToast()
   const [assignments, setAssignments] = useState([])
   const [submissionDrafts, setSubmissionDrafts] = useState({})
+  const [selectedFiles, setSelectedFiles] = useState({})
   const [editingSubmissionIds, setEditingSubmissionIds] = useState({})
   const [submittingId, setSubmittingId] = useState(null)
+  const [uploadProgress, setUploadProgress] = useState({})
   const [submissionErrors, setSubmissionErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState(null)
@@ -53,12 +56,13 @@ export function AssignmentsPage() {
   )
 
   const now = Date.now()
-  const submittedAssignments = courseAssignments.filter((assignment) => Boolean(assignment.submissions?.[0]?.drive_url))
+  const hasSubmission = (assignment) => Boolean(assignment.submissions?.[0]?.drive_url || assignment.submissions?.[0]?.file_name)
+  const submittedAssignments = courseAssignments.filter(hasSubmission)
   const overdueAssignments = courseAssignments.filter((assignment) => (
-    !assignment.submissions?.[0]?.drive_url && new Date(assignment.due_at).getTime() < now
+    !hasSubmission(assignment) && new Date(assignment.due_at).getTime() < now
   ))
   const recentAssignments = courseAssignments.filter((assignment) => (
-    !assignment.submissions?.[0]?.drive_url && new Date(assignment.due_at).getTime() >= now
+    !hasSubmission(assignment) && new Date(assignment.due_at).getTime() >= now
   ))
   const assignmentTabs = {
     all: courseAssignments,
@@ -118,6 +122,84 @@ export function AssignmentsPage() {
       setSubmissionErrors((current) => ({ ...current, [assignment.id]: error }))
     } finally {
       setSubmittingId(null)
+    }
+  }
+
+  const submitProjectFile = async (assignment) => {
+    const file = selectedFiles[assignment.id]
+    if (!file) return
+    const extension = file.name.split('.').pop()?.toLowerCase()
+    const maxBytes = extension === 'mp4' ? 500 * 1024 * 1024
+      : ['jpg', 'jpeg', 'png', 'webp'].includes(extension) ? 20 * 1024 * 1024 : 50 * 1024 * 1024
+    if (file.size > maxBytes) {
+      setSubmissionErrors((current) => ({ ...current, [assignment.id]: true }))
+      showToast(`Ukuran ${extension?.toUpperCase()} melewati batas ${Math.round(maxBytes / 1024 / 1024)} MB.`)
+      return
+    }
+    setSubmittingId(assignment.id)
+    setSubmissionErrors((current) => ({ ...current, [assignment.id]: null }))
+    setUploadProgress((current) => ({ ...current, [assignment.id]: 0 }))
+    let uploadId = null
+    try {
+      const started = unwrapData(await api.post(`/student/assignments/${assignment.id}/submission-uploads`, {
+        file_name: file.name,
+        mime_type: file.type,
+        size: file.size,
+      }))
+      uploadId = started.upload_id
+      const chunkSize = started.chunk_size
+      let offset = started.next_offset || 0
+      let completedAssignment = null
+
+      while (offset < file.size) {
+        const end = Math.min(offset + chunkSize, file.size)
+        const response = await api.put(`/student/submission-uploads/${uploadId}`, file.slice(offset, end), {
+          timeout: 1_200_000,
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Range': `bytes ${offset}-${end - 1}/${file.size}`,
+          },
+          onUploadProgress: (event) => {
+            const percent = Math.min(99, Math.round(((offset + (event.loaded || 0)) / file.size) * 100))
+            setUploadProgress((current) => ({ ...current, [assignment.id]: percent }))
+          },
+        })
+        const result = unwrapData(response)
+        if (result?.complete) {
+          completedAssignment = result.assignment
+          offset = file.size
+          break
+        }
+        offset = Number(result?.next_offset ?? end)
+        setUploadProgress((current) => ({ ...current, [assignment.id]: Math.min(99, Math.round((offset / file.size) * 100)) }))
+      }
+      if (!completedAssignment) throw new Error('Upload belum selesai.')
+
+      const updated = completedAssignment
+      const submission = updated?.submissions?.[0]
+      setAssignments((current) => current.map((item) => item.id === assignment.id
+        ? { ...item, submissions: submission ? [submission] : item.submissions }
+        : item))
+      setSelectedFiles((current) => ({ ...current, [assignment.id]: null }))
+      setEditingSubmissionIds((current) => ({ ...current, [assignment.id]: false }))
+      if (activeTab === 'recent') setActiveTab('submitted')
+      showToast('Berkas tugas berhasil diunggah.')
+    } catch (error) {
+      if (uploadId) {
+        try { await api.delete(`/student/submission-uploads/${uploadId}`) } catch { /* Session may have expired. */ }
+      }
+      setSubmissionErrors((current) => ({ ...current, [assignment.id]: error }))
+    } finally {
+      setSubmittingId(null)
+      setUploadProgress((current) => ({ ...current, [assignment.id]: null }))
+    }
+  }
+
+  const openFile = async (submission, download = false) => {
+    try {
+      await openAssignmentFile(submission, download)
+    } catch {
+      showToast('Berkas tugas tidak dapat dibuka.')
     }
   }
 
@@ -211,37 +293,63 @@ export function AssignmentsPage() {
                     )}
                   </div>
                 )}
-                {assignment.submissions?.[0]?.drive_url && !editingSubmissionIds[assignment.id] ? (
-                  <div className="w-full shrink-0 space-y-2 sm:max-w-sm">
-                    <a href={assignment.submissions[0].drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Buka link proyek
-                    </a>
-                    {!isOverdue && (
-                      <div>
-                        <LoadingButton
-                          variant="secondary"
-                          size="sm"
-                          icon={FileText}
-                          disabled={submittingId === assignment.id}
-                          onClick={() => setEditingSubmissionIds((current) => ({ ...current, [assignment.id]: true }))}
-                        >
-                          Ubah link
+                {submission && !editingSubmissionIds[assignment.id] ? (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    {submission.file_name ? (
+                      <>
+                        <span className="max-w-full truncate text-xs text-[#64748B]">{submission.file_name}</span>
+                        {['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(submission.file_mime_type) && (
+                          <LoadingButton variant="secondary" size="sm" icon={FileText} onClick={() => openFile(submission)}>
+                            Preview
+                          </LoadingButton>
+                        )}
+                        <LoadingButton variant="secondary" size="sm" icon={Download} onClick={() => openFile(submission, true)}>
+                          Unduh
                         </LoadingButton>
-                      </div>
+                      </>
+                    ) : (
+                      <a href={submission.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Buka link pengumpulan
+                      </a>
+                    )}
+                    {!isOverdue && (
+                      <LoadingButton variant="secondary" size="sm" icon={FileText} onClick={() => setEditingSubmissionIds((current) => ({ ...current, [assignment.id]: true }))}>
+                        Ubah pengumpulan
+                      </LoadingButton>
                     )}
                   </div>
                 ) : isOverdue ? (
-                  <span className="text-xs text-[#64748B]">Tenggat lewat. Link tidak dapat dikirim.</span>
+                  <span className="text-xs text-[#64748B]">Tenggat lewat. Pengumpulan tidak dapat diubah.</span>
                 ) : (
-                  <form className="w-full shrink-0 space-y-2 sm:max-w-sm" onSubmit={(event) => { event.preventDefault(); submitProjectLink(assignment) }}>
-                    <Field label="Link proyek di Google Drive" htmlFor={`assignment-link-${assignment.id}`} error={submissionErrors[assignment.id] ? 'Masukkan link Google Drive atau Google Docs.' : undefined}>
+                  <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+                    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); submitProjectFile(assignment) }}>
+                      <Field label="Unggah berkas" htmlFor={`assignment-file-${assignment.id}`} error={submissionErrors[assignment.id] ? 'Berkas gagal diunggah. Periksa format dan ukuran berkas.' : undefined}>
+                        <input
+                          id={`assignment-file-${assignment.id}`}
+                          type="file"
+                          accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.mp4,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/jpeg,image/png,image/webp,video/mp4"
+                          disabled={submittingId === assignment.id}
+                          onChange={(event) => setSelectedFiles((current) => ({ ...current, [assignment.id]: event.target.files?.[0] || null }))}
+                          className={`${getControlClass(Boolean(submissionErrors[assignment.id]))} file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs`}
+                        />
+                      </Field>
+                      <p className="text-xs text-[#64748B]">PDF/DOC/DOCX/PPT/PPTX 50 MB · Gambar 20 MB · MP4 500 MB</p>
+                      {uploadProgress[assignment.id] !== null && uploadProgress[assignment.id] !== undefined && (
+                        <p className="text-xs text-[#64748B]" role="status">Mengunggah {uploadProgress[assignment.id]}%</p>
+                      )}
+                      <LoadingButton type="submit" size="sm" icon={Upload} loading={submittingId === assignment.id} disabled={!selectedFiles[assignment.id]}>
+                        Unggah
+                      </LoadingButton>
+                    </form>
+                    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); submitProjectLink(assignment) }}>
+                    <Field label="Atau kirim link" htmlFor={`assignment-link-${assignment.id}`} error={submissionErrors[assignment.id] ? 'Pastikan link valid dan coba lagi.' : undefined}>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <input
                           id={`assignment-link-${assignment.id}`}
                           type="url"
                           required
                           disabled={submittingId === assignment.id}
-                          placeholder="https://drive.google.com/..."
+                          placeholder="https://..."
                           value={submissionDrafts[assignment.id] || ''}
                           onChange={(event) => {
                             setSubmissionDrafts((current) => ({ ...current, [assignment.id]: event.target.value }))
@@ -250,16 +358,16 @@ export function AssignmentsPage() {
                           className={`${getControlClass(Boolean(submissionErrors[assignment.id]))} min-w-0`}
                         />
                         <LoadingButton type="submit" size="sm" loading={submittingId === assignment.id}>
-                          {editingSubmissionIds[assignment.id] ? 'Simpan' : 'Kirim'}
+                          {submission ? 'Simpan link' : 'Kirim link'}
                         </LoadingButton>
                       </div>
                     </Field>
-                    {editingSubmissionIds[assignment.id] ? (
+                    {editingSubmissionIds[assignment.id] && (
                       <button
                         type="button"
                         disabled={submittingId === assignment.id}
                         onClick={() => {
-                          setSubmissionDrafts((current) => ({ ...current, [assignment.id]: assignment.submissions?.[0]?.drive_url || '' }))
+                          setSubmissionDrafts((current) => ({ ...current, [assignment.id]: submission?.drive_url || '' }))
                           setEditingSubmissionIds((current) => ({ ...current, [assignment.id]: false }))
                           setSubmissionErrors((current) => ({ ...current, [assignment.id]: null }))
                         }}
@@ -267,12 +375,9 @@ export function AssignmentsPage() {
                       >
                         Batal
                       </button>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-[#64748B]">
-                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />Belum ada link proyek
-                      </span>
                     )}
                   </form>
+                  </div>
                 )}
               </Card>
             )

@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\StudyProgramController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AccountPasswordController;
+use App\Http\Controllers\Api\AssignmentSubmissionFileController;
 use App\Http\Controllers\Api\Lecturer\AttendanceController;
 use App\Http\Controllers\Api\Lecturer\AssignmentController as LecturerAssignmentController;
 use App\Http\Controllers\Api\Lecturer\ClassSessionController;
@@ -106,6 +107,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/profile/photo', [StudentProfilePhotoController::class, 'store']);
         Route::get('/assignments', [StudentAssignmentController::class, 'index']);
         Route::put('/assignments/{assignmentId}/submission', [StudentAssignmentController::class, 'submit']);
+        Route::post('/assignments/{assignmentId}/submission-uploads', [StudentAssignmentController::class, 'beginUpload'])->middleware('throttle:10,1');
+        Route::put('/submission-uploads/{uploadId}', [StudentAssignmentController::class, 'uploadChunk'])->middleware('throttle:150,1');
+        Route::delete('/submission-uploads/{uploadId}', [StudentAssignmentController::class, 'abortUpload'])->middleware('throttle:10,1');
+        Route::post('/assignment-submissions/{submissionId}/file-link', [AssignmentSubmissionFileController::class, 'studentLink'])->middleware('throttle:20,1');
         Route::get('/semesters', [CatalogController::class, 'semesters']);
         Route::get('/classes', [CatalogController::class, 'classes']);
 
@@ -132,6 +137,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::put('/assignments/{assignmentId}', [LecturerAssignmentController::class, 'update']);
         Route::delete('/assignments/{assignmentId}', [LecturerAssignmentController::class, 'destroy']);
         Route::put('/assignment-submissions/{submissionId}/grade', [LecturerAssignmentController::class, 'grade']);
+        Route::post('/assignment-submissions/{submissionId}/file-link', [AssignmentSubmissionFileController::class, 'lecturerLink'])->middleware('throttle:20,1');
 
         Route::get('/classes/{classId}/sessions', [ClassSessionController::class, 'index']);
         Route::post('/classes/{classId}/sessions', [ClassSessionController::class, 'store']);
@@ -148,3 +154,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/classes/{classId}/grades/publish', [GradeController::class, 'publish']);
     });
 });
+
+Route::get('/assignment-file-links/{token}', [AssignmentSubmissionFileController::class, 'stream'])
+    ->middleware('throttle:90,1');

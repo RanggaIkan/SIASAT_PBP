@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Award, CalendarClock, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Award, CalendarClock, Download, ExternalLink, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
+import { openLecturerAssignmentFile } from '../../lib/assignmentFiles'
 import { parseApiError } from '../../lib/apiError'
 import { formatWibDateTime, fromWibInputValue, toWibInputValue } from '../../lib/datetime'
 import { preventInvalidNumericKey, preventInvalidNumericPaste } from '../../lib/numericInput'
@@ -212,6 +213,14 @@ export function LecturerAssignmentsPage() {
     }
   }
 
+  const openFile = async (submission, download = false) => {
+    try {
+      await openLecturerAssignmentFile(submission, download)
+    } catch {
+      showToast('Berkas tugas tidak dapat dibuka.')
+    }
+  }
+
   if (loadingClasses) return <Card padding="p-0"><SkeletonList rows={4} /></Card>
 
   return (
@@ -278,9 +287,23 @@ export function LecturerAssignmentsPage() {
                               ) : (
                                 <span className="text-xs text-[#64748B]">Belum dinilai</span>
                               )}
-                              <a href={submission.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">
-                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Buka proyek
-                              </a>
+                              {submission.file_name ? (
+                                <>
+                                  <span className="max-w-48 truncate text-xs text-[#64748B]">{submission.file_name}</span>
+                                  {['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(submission.file_mime_type) && (
+                                    <LoadingButton variant="secondary" size="sm" icon={FileText} onClick={() => openFile(submission)}>
+                                      Preview
+                                    </LoadingButton>
+                                  )}
+                                  <LoadingButton variant="secondary" size="sm" icon={Download} onClick={() => openFile(submission, true)}>
+                                    Unduh
+                                  </LoadingButton>
+                                </>
+                              ) : (
+                                <a href={submission.drive_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA]">
+                                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Buka link
+                                </a>
+                              )}
                               <LoadingButton variant="secondary" size="sm" icon={Award} onClick={() => openGrade(submission)}>
                                 {submission.score !== null && submission.score !== undefined ? 'Ubah nilai' : 'Beri nilai'}
                               </LoadingButton>

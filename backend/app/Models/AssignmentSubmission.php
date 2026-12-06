@@ -18,13 +18,20 @@ class AssignmentSubmission extends Model
         'feedback',
         'graded_by',
         'graded_at',
+        'storage_file_id',
+        'file_name',
+        'file_mime_type',
+        'file_size',
     ];
+
+    protected $hidden = ['storage_file_id'];
 
     protected function casts(): array
     {
         return [
             'score' => 'decimal:2',
             'graded_at' => 'datetime',
+            'file_size' => 'integer',
         ];
     }
 

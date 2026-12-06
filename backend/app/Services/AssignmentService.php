@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\DB;
 
 class AssignmentService
 {
+    public function __construct(private readonly GoogleDriveStorageService $driveStorage) {}
+
     public function lecturerIndex(User $user, int $classId): array
     {
         $courseClass = $this->findClassAndAuthorize($user, $classId);
@@ -85,7 +87,15 @@ class AssignmentService
         }
 
         $this->findClassAndAuthorize($user, (int) $assignment->course_class_id);
+        $fileIds = $assignment->submissions()->whereNotNull('storage_file_id')->pluck('storage_file_id');
         $assignment->delete();
+        foreach ($fileIds as $fileId) {
+            try {
+                $this->driveStorage->delete($fileId);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
     }
 
     public function grade(User $user, int $submissionId, array $data): AssignmentSubmission
@@ -162,7 +172,7 @@ class AssignmentService
             ->all();
     }
 
-    public function submit(User $user, int $assignmentId, string $driveUrl): Assignment
+    public function assertStudentCanSubmit(User $user, int $assignmentId): Assignment
     {
         $student = $user->student;
         if (! $student) {
@@ -183,15 +193,79 @@ class AssignmentService
             ApiResponse::throwError('ASSIGNMENT_DEADLINE_PASSED', 'Tenggat tugas sudah lewat.', 422);
         }
 
-        DB::transaction(function () use ($assignment, $student, $driveUrl) {
+        return $assignment;
+    }
+
+    public function submit(User $user, int $assignmentId, string $driveUrl): Assignment
+    {
+        $assignment = $this->assertStudentCanSubmit($user, $assignmentId);
+        $student = $user->student;
+
+        return $this->saveSubmission($assignment, $student, ['drive_url' => $driveUrl]);
+    }
+
+    public function submitFile(User $user, int $assignmentId, array $file): Assignment
+    {
+        $assignment = $this->assertStudentCanSubmit($user, $assignmentId);
+        $student = $user->student;
+
+        return $this->saveSubmission($assignment, $student, [
+            'drive_url' => null,
+            'storage_file_id' => $file['id'],
+            'file_name' => $file['name'],
+            'file_mime_type' => $file['mime_type'],
+            'file_size' => $file['size'],
+        ]);
+    }
+
+    public function submissionFileFor(User $user, int $submissionId): AssignmentSubmission
+    {
+        $query = AssignmentSubmission::query()->with('assignment')->whereKey($submissionId);
+
+        if ($user->role === 'student') {
+            $studentId = $user->student?->id;
+            if (! $studentId) {
+                ApiResponse::throwError('FORBIDDEN_ROLE', 'Profil mahasiswa tidak ditemukan.', 403);
+            }
+            $query->where('student_id', $studentId)
+                ->whereHas('assignment.courseClass.studyPlanItems.studyPlan', fn ($builder) => $builder
+                    ->where('student_id', $studentId)
+                    ->where('status', 'confirmed'));
+        } elseif ($user->role === 'lecturer') {
+            $lecturerId = $user->lecturer?->id;
+            if (! $lecturerId) {
+                ApiResponse::throwError('FORBIDDEN_ROLE', 'Profil dosen tidak ditemukan.', 403);
+            }
+            $query->whereHas('assignment.courseClass', fn ($builder) => $builder
+                ->where('lecturer_id', $lecturerId));
+        } else {
+            ApiResponse::throwError('FORBIDDEN_ROLE', 'Peran ini tidak dapat membuka berkas tugas.', 403);
+        }
+
+        $submission = $query->first();
+        if (! $submission) {
+            ApiResponse::throwError('RESOURCE_NOT_FOUND', 'Pengumpulan tidak ditemukan atau Anda tidak memiliki akses.', 404);
+        }
+
+        return $submission;
+    }
+
+    private function saveSubmission(Assignment $assignment, \App\Models\Student $student, array $payload): Assignment
+    {
+        $driveUrl = $payload['drive_url'] ?? null;
+        $storageFileId = $payload['storage_file_id'] ?? null;
+
+        DB::transaction(function () use ($assignment, $student, $driveUrl, $storageFileId, $payload) {
             $submission = $assignment->submissions()
                 ->where('student_id', $student->id)
                 ->lockForUpdate()
                 ->first();
             $isNewSubmission = ! $submission;
-            $linkChanged = $isNewSubmission || $submission->drive_url !== $driveUrl;
+            $contentChanged = $isNewSubmission
+                || $submission->drive_url !== $driveUrl
+                || $submission->storage_file_id !== $storageFileId;
 
-            if (! $linkChanged) {
+            if (! $contentChanged) {
                 return;
             }
 
@@ -216,6 +290,10 @@ class AssignmentService
             $submission ??= $assignment->submissions()->make(['student_id' => $student->id]);
             $submission->fill([
                 'drive_url' => $driveUrl,
+                'storage_file_id' => $storageFileId,
+                'file_name' => $payload['file_name'] ?? null,
+                'file_mime_type' => $payload['file_mime_type'] ?? null,
+                'file_size' => $payload['file_size'] ?? null,
                 'score' => null,
                 'feedback' => null,
                 'graded_by' => null,
