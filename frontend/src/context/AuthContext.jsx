@@ -12,9 +12,15 @@ import { useToast } from '../components/ui/Toast'
 
 const AuthContext = createContext(null)
 
-export function getRoleHomePath(role) {
+export function getRoleHomePath(roleOrUser) {
+  const role = typeof roleOrUser === 'object' ? roleOrUser?.role : roleOrUser
   if (role === 'admin') return '/admin/students'
-  if (role === 'student') return '/student/krs'
+  if (role === 'student') {
+    if (typeof roleOrUser === 'object' && roleOrUser?.student?.has_confirmed_study_plan) {
+      return '/student/schedule'
+    }
+    return '/student/krs'
+  }
   if (role === 'lecturer') return '/lecturer/classes'
   return '/login'
 }

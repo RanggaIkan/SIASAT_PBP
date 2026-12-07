@@ -36,8 +36,15 @@ class StudentProfilePhotoController extends Controller
             Storage::disk('public')->delete($oldPath);
         }
 
+        $freshUser = $user->fresh();
+        if ($freshUser->role === 'student') {
+            $freshUser->loadMissing('student.program');
+        } elseif ($freshUser->role === 'lecturer') {
+            $freshUser->loadMissing('lecturer.facultyRecord');
+        }
+
         return ApiResponse::success(
-            ['user' => $user->fresh()],
+            ['user' => $freshUser],
             'Foto profil diperbarui.'
         );
     }

@@ -66,7 +66,7 @@ export function StudyPlanPage() {
       window.removeEventListener('afterprint', restoreTitle)
     }
 
-    document.title = `KRS_${safeStudentNumber}`
+    document.title = `KST_${safeStudentNumber}`
     window.addEventListener('afterprint', restoreTitle, { once: true })
     window.print()
   }

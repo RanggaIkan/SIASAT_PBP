@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Award,
   CalendarDays,
   ClipboardList,
   Clock,
@@ -445,6 +446,35 @@ export function LecturerClassDetailPage() {
           </div>
         </Card>
       )}
+
+      <nav
+        aria-label="Navigasi detail kelas"
+        className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+      >
+        {[
+          { key: 'participants', label: 'Peserta', to: `/lecturer/classes/${classId}`, icon: Users },
+          { key: 'attendance', label: 'Presensi', to: `/lecturer/classes/${classId}/attendance`, icon: Clock },
+          { key: 'assignments', label: 'Tugas', to: `/lecturer/assignments?class_id=${classId}`, icon: ClipboardList },
+          { key: 'grades', label: 'Penilaian', to: `/lecturer/classes/${classId}/grades`, icon: Award },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeView === tab.key;
+          return (
+            <Link
+              key={tab.key}
+              to={tab.to}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+                isActive
+                  ? 'bg-[#EEF2FF] text-[#4338CA]'
+                  : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1E293B]'
+              }`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              {tab.label}
+            </Link>
+          );
+        })}
+      </nav>
 
       {activeView === 'participants' && (
         <div className="space-y-4">

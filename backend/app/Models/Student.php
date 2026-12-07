@@ -37,7 +37,7 @@ class Student extends Model
 
     public function program(): BelongsTo
     {
-        return $this->belongsTo(StudyProgram::class);
+        return $this->belongsTo(StudyProgram::class, 'study_program_id');
     }
 
     public function getStudyProgramAttribute(): ?string

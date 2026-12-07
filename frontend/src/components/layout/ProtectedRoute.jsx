@@ -26,7 +26,7 @@ export function ProtectedRoute({ role, children }) {
   }
 
   if (role && user.role !== role) {
-    return <Navigate to={getRoleHomePath(user.role)} replace />
+    return <Navigate to={getRoleHomePath(user)} replace />
   }
 
   return children

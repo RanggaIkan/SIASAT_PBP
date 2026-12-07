@@ -61,7 +61,7 @@ export function LoginPage() {
   }, [isLocked])
 
   if (user) {
-    return <Navigate to={getRoleHomePath(user.role)} replace />
+    return <Navigate to={getRoleHomePath(user)} replace />
   }
 
   const parsedError = error ? parseApiError(error) : null
@@ -74,7 +74,7 @@ export function LoginPage() {
     setActiveDemoKey(demoKey)
     try {
       const loggedUser = await login(creds)
-      navigate(getRoleHomePath(loggedUser?.role), { replace: true })
+      navigate(getRoleHomePath(loggedUser), { replace: true })
     } catch (err) {
       setError(err)
       if (err?.response?.status === 429) {

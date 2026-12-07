@@ -67,9 +67,16 @@ class AuthController extends Controller
     private function loadRoleProfile(User $user): void
     {
         if ($user->role === 'student') {
-            $user->loadMissing('student');
+            $user->loadMissing('student.program');
+            if ($user->student) {
+                $hasConfirmed = $user->student->studyPlans()
+                    ->where('status', 'confirmed')
+                    ->whereHas('semester', fn ($q) => $q->where('is_active', true))
+                    ->exists();
+                $user->student->setAttribute('has_confirmed_study_plan', $hasConfirmed);
+            }
         } elseif ($user->role === 'lecturer') {
-            $user->loadMissing('lecturer');
+            $user->loadMissing('lecturer.facultyRecord');
         }
     }
 }

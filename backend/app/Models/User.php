@@ -40,9 +40,15 @@ class User extends Authenticatable
 
     public function getProfilePhotoUrlAttribute(): ?string
     {
-        return $this->profile_photo_path
-            ? Storage::disk('public')->url($this->profile_photo_path)
-            : null;
+        if (! $this->profile_photo_path) {
+            return null;
+        }
+
+        if (app()->runningInConsole() === false && request()) {
+            return rtrim(request()->getSchemeAndHttpHost(), '/').'/storage/'.ltrim($this->profile_photo_path, '/');
+        }
+
+        return Storage::disk('public')->url($this->profile_photo_path);
     }
 
     public function student(): HasOne

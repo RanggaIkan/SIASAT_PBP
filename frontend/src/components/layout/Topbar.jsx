@@ -83,8 +83,28 @@ export function Topbar({ title, user, activeSemester, semesterOverride, onOpenMe
         )}
 
         <div className="flex items-center gap-2.5 pl-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EEF2FF] text-[#4338CA] text-xs font-semibold shrink-0">
-            {getInitials(user?.name)}
+          <div
+            key={user?.profile_photo_url || 'initials'}
+            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#EEF2FF] text-[#4338CA] text-xs font-semibold shrink-0"
+          >
+            {user?.profile_photo_url ? (
+              <img
+                src={user.profile_photo_url}
+                alt={user?.name || 'Foto profil'}
+                className="h-full w-full object-cover"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none'
+                  const fallback = e.currentTarget.nextElementSibling
+                  if (fallback) fallback.style.display = 'flex'
+                }}
+              />
+            ) : null}
+            <span
+              className="h-full w-full items-center justify-center"
+              style={{ display: user?.profile_photo_url ? 'none' : 'flex' }}
+            >
+              {getInitials(user?.name)}
+            </span>
           </div>
           <div className="hidden sm:block min-w-0">
             <p className="text-xs font-semibold text-[#1E293B] leading-tight truncate max-w-[160px]">

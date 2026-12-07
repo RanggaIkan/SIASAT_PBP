@@ -14,7 +14,7 @@ class StudentProfileController extends Controller
     public function show(Request $request): JsonResponse
     {
         $student = $this->studentFor($request);
-        $student->loadMissing('profile');
+        $student->loadMissing(['profile', 'program']);
 
         return ApiResponse::success($this->profileData($student), 'Profil mahasiswa dimuat.');
     }

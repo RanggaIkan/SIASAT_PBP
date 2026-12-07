@@ -37,7 +37,7 @@ function RootRedirect() {
   const { user, loading } = useAuth()
   if (loading) return null
   if (!user) return <Navigate to="/login" replace />
-  return <Navigate to={getRoleHomePath(user.role)} replace />
+  return <Navigate to={getRoleHomePath(user)} replace />
 }
 
 function RoleShell({ role, children }) {

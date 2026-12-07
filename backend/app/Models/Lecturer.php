@@ -32,7 +32,7 @@ class Lecturer extends Model
 
     public function facultyRecord(): BelongsTo
     {
-        return $this->belongsTo(Faculty::class);
+        return $this->belongsTo(Faculty::class, 'faculty_id');
     }
 
     public function getFacultyAttribute(): ?string

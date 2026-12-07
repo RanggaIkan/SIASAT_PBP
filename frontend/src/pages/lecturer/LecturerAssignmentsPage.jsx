@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Award, CalendarClock, ChevronDown, ClipboardList, Download, ExternalLink, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Award, CalendarClock, ChevronDown, ClipboardList, Clock, Download, ExternalLink, FileText, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
 import { getLecturerAssignmentPreviewUrl, openLecturerAssignmentFile } from '../../lib/assignmentFiles'
 import { parseApiError } from '../../lib/apiError'
@@ -24,8 +25,10 @@ const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, minute) => String(minute).
 
 export function LecturerAssignmentsPage() {
   const { showToast } = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const queryClassId = searchParams.get('class_id') || ''
   const [classes, setClasses] = useState([])
-  const [selectedClassId, setSelectedClassId] = useState('')
+  const [selectedClassId, setSelectedClassId] = useState(queryClassId)
   const [assignments, setAssignments] = useState([])
   const [loadingClasses, setLoadingClasses] = useState(true)
   const [loadingAssignments, setLoadingAssignments] = useState(false)
@@ -64,11 +67,14 @@ export function LecturerAssignmentsPage() {
         if (!active) return
         const list = unwrapList(response)
         setClasses(list)
-        setSelectedClassId((current) =>
-          list.some((item) => String(item.id) === String(current))
+        setSelectedClassId((current) => {
+          if (queryClassId && list.some((item) => String(item.id) === String(queryClassId))) {
+            return String(queryClassId)
+          }
+          return list.some((item) => String(item.id) === String(current))
             ? current
             : String(list[0]?.id || '')
-        )
+        })
       } catch (error) {
         if (active) setPageError(error)
       } finally {
@@ -77,7 +83,7 @@ export function LecturerAssignmentsPage() {
     }
     loadClasses()
     return () => { active = false }
-  }, [])
+  }, [queryClassId])
 
   const fetchAssignments = useCallback(async () => {
     if (!selectedClassId) {
@@ -234,7 +240,13 @@ export function LecturerAssignmentsPage() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <select
             value={selectedClassId}
-            onChange={(event) => setSelectedClassId(event.target.value)}
+            onChange={(event) => {
+              const nextId = event.target.value
+              setSelectedClassId(nextId)
+              if (nextId) {
+                setSearchParams({ class_id: nextId }, { replace: true })
+              }
+            }}
             className={`${getControlClass(false)} sm:min-w-72`}
             disabled={classes.length === 0}
             aria-label="Pilih kelas"
@@ -250,6 +262,36 @@ export function LecturerAssignmentsPage() {
           </LoadingButton>
         </div>
       </div>
+
+      {selectedClassId && (
+        <nav
+          aria-label="Navigasi detail kelas"
+          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+        >
+          {[
+            { label: 'Peserta', to: `/lecturer/classes/${selectedClassId}`, icon: Users, active: false },
+            { label: 'Presensi', to: `/lecturer/classes/${selectedClassId}/attendance`, icon: Clock, active: false },
+            { label: 'Tugas', to: `/lecturer/assignments?class_id=${selectedClassId}`, icon: ClipboardList, active: true },
+            { label: 'Penilaian', to: `/lecturer/classes/${selectedClassId}/grades`, icon: Award, active: false },
+          ].map((tab) => {
+            const Icon = tab.icon
+            return (
+              <Link
+                key={tab.label}
+                to={tab.to}
+                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+                  tab.active
+                    ? 'bg-[#EEF2FF] text-[#4338CA]'
+                    : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1E293B]'
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {tab.label}
+              </Link>
+            )
+          })}
+        </nav>
+      )}
 
       {pageError && <AlertBanner error={pageError} onDismiss={() => setPageError(null)} />}
 

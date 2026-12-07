@@ -143,6 +143,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/profile', [LecturerProfileController::class, 'show']);
         Route::put('/profile', [LecturerProfileController::class, 'update']);
         Route::put('/profile/password', [AccountPasswordController::class, 'update']);
+        Route::post('/profile/photo', [StudentProfilePhotoController::class, 'store']);
         Route::get('/classes', [LecturerClassController::class, 'index']);
         Route::get('/classes/{classId}/participants', [LecturerClassController::class, 'participants']);
         Route::get('/classes/{classId}/assignments', [LecturerAssignmentController::class, 'lecturerIndex']);

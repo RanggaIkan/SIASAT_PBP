@@ -14,7 +14,7 @@ class LecturerProfileController extends Controller
     public function show(Request $request): JsonResponse
     {
         $lecturer = $this->lecturerFor($request);
-        $lecturer->loadMissing('profile');
+        $lecturer->loadMissing(['profile', 'facultyRecord']);
 
         return ApiResponse::success($this->profileData($lecturer), 'Profil dosen dimuat.');
     }
