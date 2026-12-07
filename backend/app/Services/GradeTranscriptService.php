@@ -154,9 +154,9 @@ class GradeTranscriptService
             }, $components);
             $complete = $componentsConfigured && collect($assessmentScores)->every(fn (array $score) => $score['score'] !== null);
             $weightedTotal = $complete
-                ? round(collect($components)->sum(function (array $component, int $index) use ($assessmentScores) {
+                ? round(collect($components)->values()->map(function (array $component, int $index) use ($assessmentScores) {
                     return (float) $assessmentScores[$index]['score'] * (float) $component['weight'] / 100;
-                }), 2)
+                })->sum(), 2)
                 : null;
             [$recommendedLetter, $recommendedPoint] = $weightedTotal !== null
                 ? $this->convertScoreToGrade($weightedTotal, $gradingScale)
@@ -595,7 +595,12 @@ class GradeTranscriptService
         $student->loadMissing('user');
 
         $studyPlan = StudyPlan::query()
-            ->with(['items.courseClass.course', 'items.grade', 'items.assessmentScores.component'])
+            ->with([
+                'items.courseClass.course',
+                'items.courseClass.assessmentComponents.assignment',
+                'items.grade',
+                'items.assessmentScores.component',
+            ])
             ->where('student_id', $student->id)
             ->where('semester_id', $semester->id)
             ->where('status', 'confirmed')
@@ -620,6 +625,25 @@ class GradeTranscriptService
                 $isPublished = $grade !== null && (bool) $grade->is_published;
 
                 if ($isPublished) {
+                    $scoresByComponent = $item->assessmentScores->keyBy('assessment_component_id');
+                    $assessmentBreakdown = $item->courseClass->assessmentComponents
+                        ->sortBy('position')
+                        ->map(function (AssessmentComponent $component) use ($scoresByComponent) {
+                            $score = $scoresByComponent->get($component->id);
+                            $numericScore = $score?->score !== null ? round((float) $score->score, 2) : null;
+                            $weight = round((float) $component->weight, 2);
+
+                            return [
+                                'name' => $component->assignment?->title ?: $component->name,
+                                'component_name' => $component->name,
+                                'weight' => $weight,
+                                'score' => $numericScore,
+                                'weighted_score' => $numericScore !== null
+                                    ? round($numericScore * $weight / 100, 2)
+                                    : null,
+                            ];
+                        })->values()->all();
+
                     $gradePoint = round((float) $grade->grade_point, 2);
                     $qualityPoints = round($credits * $gradePoint, 2);
                     $totalPublishedCredits += $credits;
@@ -636,16 +660,7 @@ class GradeTranscriptService
                         'grade_letter' => $grade->grade_letter,
                         'recommended_grade_letter' => $grade->recommended_grade_letter ?? $grade->grade_letter,
                         'override_reason' => $grade->override_reason,
-                        'assessment_breakdown' => $item->assessmentScores
-                            ->sortBy(fn (AssessmentScore $score) => $score->component?->position ?? 0)
-                            ->map(fn (AssessmentScore $score) => [
-                                'name' => $score->component?->name,
-                                'weight' => $score->component ? round((float) $score->component->weight, 2) : null,
-                                'score' => round((float) $score->score, 2),
-                                'weighted_score' => $score->component
-                                    ? round((float) $score->score * (float) $score->component->weight / 100, 2)
-                                    : null,
-                            ])->values()->all(),
+                        'assessment_breakdown' => $assessmentBreakdown,
                         'grade_point' => $gradePoint,
                         'quality_points' => $qualityPoints,
                         'published_at' => $this->toIsoUtc($grade->published_at),
