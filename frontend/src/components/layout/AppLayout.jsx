@@ -10,7 +10,7 @@ const ROUTE_TITLES = [
   ['/admin/students', 'Manajemen Mahasiswa'],
   ['/admin/lecturers', 'Manajemen Dosen'],
   ['/admin/courses', 'Manajemen Mata Kuliah'],
-  ['/admin/semesters', 'Semester & Pengaturan KST'],
+  ['/admin/semesters', 'Semester'],
   ['/admin/classes', 'Manajemen Kelas Paralel'],
   ['/admin/transcripts', 'Monitoring KHS Mahasiswa'],
   ['/admin/audit-logs', 'Jejak Audit Sistem'],

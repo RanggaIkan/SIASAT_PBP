@@ -20,10 +20,11 @@ class BillingSettingsController extends Controller
 
     public function update(Request $request, BillingService $billing): JsonResponse
     {
-        $data = $request->validate(['rate_per_credit' => ['required', 'numeric', 'gt:0'], 'due_at' => ['required', 'date', 'after:now']]);
+        $data = $request->validate(['rate_per_credit' => ['required', 'numeric', 'gt:0'], 'base_spp' => ['required', 'numeric', 'min:0'], 'due_at' => ['required', 'date', 'after:now']]);
         $dueAt = CarbonImmutable::parse($data['due_at'])->utc()->format('Y-m-d H:i:s');
         DB::table('billing_settings')->updateOrInsert(['id' => 1], [
             'rate_per_credit' => $data['rate_per_credit'],
+            'base_spp' => $data['base_spp'],
             'due_at' => $dueAt,
             'updated_at' => now(),
             'created_at' => now(),

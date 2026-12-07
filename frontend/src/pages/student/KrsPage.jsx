@@ -17,6 +17,7 @@ import {
 } from '../../lib/datetime'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   AlertBanner,
   Card,
@@ -63,6 +64,7 @@ export function KrsPage() {
   const [semester, setSemester] = useState(null)
   const [classes, setClasses] = useState([])
   const [studyPlan, setStudyPlan] = useState(null)
+  const [registration, setRegistration] = useState(null)
   const [maxCredits, setMaxCredits] = useState(
     user?.student?.max_credits ?? 24
   )
@@ -87,10 +89,11 @@ export function KrsPage() {
       setLoading(true)
       setPageError(null)
       try {
-        const [semRes, clsRes, spRes] = await Promise.all([
+        const [semRes, clsRes, spRes, registrationRes] = await Promise.all([
           api.get('/student/semesters'),
           api.get('/student/classes'),
           api.get('/student/study-plan'),
+          api.get('/student/semester-registration'),
         ])
         if (!active) return
 
@@ -105,6 +108,7 @@ export function KrsPage() {
         const plan = spData?.study_plan || null
         setClasses(mergeCatalogAndPlanClasses(unwrapList(clsRes), plan))
         setStudyPlan(plan)
+        setRegistration(unwrapData(registrationRes))
         const initialIds = Array.isArray(plan?.items)
           ? plan.items.map((item) => item.course_class_id)
           : []
@@ -136,6 +140,7 @@ export function KrsPage() {
   const krsAvailability = getKrsAvailability(semester, clockNow)
   const krsPeriod = krsAvailability.status
   const isConfirmed = studyPlan?.status === 'confirmed'
+  const sppUnpaid = Number(registration?.base_spp || 0) > 0 && (!registration?.invoice || Number(registration.invoice.balance ?? registration.base_spp) > 0)
   const isPeriodOpen = krsPeriod === 'KRS_OPEN'
   const canEdit = isPeriodOpen && !isConfirmed
   const allowedDays = semester?.enrollment_days?.length
@@ -343,7 +348,9 @@ export function KrsPage() {
 
       {pageError && <AlertBanner error={pageError} />}
 
-      {!isPeriodOpen && !isConfirmed && (
+      {sppUnpaid && <AlertBanner variant="warning" message={<span>Anda belum melunasi tagihan registrasi semester ini. <Link className="font-semibold underline" to={registration?.invoice ? '/student/billing' : '/student/semester-registration'}>{registration?.invoice ? 'Bayar tagihan' : 'Registrasi semester'}</Link> sebelum mengambil mata kuliah.</span>} />}
+
+      {!sppUnpaid && !isPeriodOpen && !isConfirmed && (
         <AlertBanner
           variant="warning"
           message={
@@ -432,7 +439,7 @@ export function KrsPage() {
 
       {visibleCatalog.length === 0 ? (
         <Card>
-          <EmptyState description={classes.length === 0 ? 'Admin belum membuka kelas untuk KST semester ini.' : 'Tidak ada kelas yang sesuai dengan pencarian.'} />
+          <EmptyState description={sppUnpaid ? 'Lunasi tagihan registrasi semester untuk melanjutkan KST.' : classes.length === 0 ? 'Admin belum membuka kelas untuk KST semester ini.' : 'Tidak ada kelas yang sesuai dengan pencarian.'} />
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

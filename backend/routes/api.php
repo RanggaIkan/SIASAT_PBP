@@ -105,6 +105,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     Route::prefix('student')->middleware('role:student')->group(function () {
+        Route::get('/semester-registration', [BillingController::class, 'registration']);
+        Route::post('/semester-registration', [BillingController::class, 'registerSemester']);
         Route::get('/invoices', [BillingController::class, 'index']);
         Route::post('/invoices/{invoiceId}/payments', [BillingController::class, 'pay']);
         Route::post('/payments/{orderId}/verify', [BillingController::class, 'verifyPayment']);

@@ -217,6 +217,12 @@ class StudyPlanService
             );
         }
 
+        $registrationInvoice = Invoice::query()->where('student_id', $student->id)
+            ->where('semester_id', $activeSemester->id)->first();
+        if (! $registrationInvoice || (float) $registrationInvoice->base_spp <= 0 || $this->billingService->balance($registrationInvoice) > 0) {
+            ApiResponse::throwError('SEMESTER_SPP_UNPAID', 'Daftar semester dan lunasi SPP sebelum mengambil mata kuliah.', 403);
+        }
+
         $hasPreviousBalance = Invoice::query()->where('student_id', $student->id)
             ->where('semester_id', '<', $activeSemester->id)
             ->withSum(['payments as paid_total' => fn ($query) => $query->where('status', 'settlement')], 'amount')

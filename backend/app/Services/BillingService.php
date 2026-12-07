@@ -18,11 +18,17 @@ class BillingService
         if (! $settings || (float) $settings->rate_per_credit <= 0 || ! $settings->due_at) {
             ApiResponse::throwError('BILLING_NOT_CONFIGURED', 'Tarif SKS dan tenggat pembayaran belum diatur admin.', 409);
         }
-        return Invoice::firstOrCreate(
+        $invoice = Invoice::firstOrCreate(
             ['student_id' => $studyPlan->student_id, 'semester_id' => $studyPlan->semester_id],
-            ['study_plan_id' => $studyPlan->id, 'credits' => $studyPlan->total_credits, 'rate_per_credit' => $settings->rate_per_credit,
+            ['study_plan_id' => $studyPlan->id, 'base_spp' => 0, 'credits' => $studyPlan->total_credits, 'rate_per_credit' => $settings->rate_per_credit,
                 'amount' => round($studyPlan->total_credits * (float) $settings->rate_per_credit, 2), 'due_at' => $settings->due_at]
         );
+        if ($invoice->study_plan_id === null) {
+            $invoice->update(['study_plan_id' => $studyPlan->id, 'credits' => $studyPlan->total_credits,
+                'rate_per_credit' => $settings->rate_per_credit,
+                'amount' => round((float) $invoice->base_spp + $studyPlan->total_credits * (float) $settings->rate_per_credit, 2)]);
+        }
+        return $invoice;
     }
 
     public function openPayment(Invoice $invoice, float $amount): array

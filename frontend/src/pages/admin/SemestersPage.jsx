@@ -26,13 +26,13 @@ import {
 const EMPTY_FORM = {
   code: '',
   name: '',
-  enrollment_start_at: '',
-  enrollment_end_at: '',
   enrollment_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
   enrollment_daily_start_time: '08:00',
   enrollment_daily_end_time: '16:00',
   open_class_ids: [],
   is_active: false,
+  term: 'Gasal',
+  academic_year: new Date().getFullYear(),
 }
 
 const KRS_DAYS = [
@@ -50,8 +50,6 @@ export function SemestersPage() {
   const { refreshSemester } = useAuth()
 
   const [semesters, setSemesters] = useState([])
-  const [classOptions, setClassOptions] = useState([])
-  const [loadingClassOptions, setLoadingClassOptions] = useState(false)
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState(null)
 
@@ -83,20 +81,14 @@ export function SemestersPage() {
 
   const openCreate = () => {
     const now = new Date()
-    const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
     setEditingId(null)
     setForm({
       code: '',
       name: '',
-      enrollment_start_at: toWibInputValue(now.toISOString()),
-      enrollment_end_at: toWibInputValue(nextWeek.toISOString()),
-      enrollment_days: [...EMPTY_FORM.enrollment_days],
-      enrollment_daily_start_time: EMPTY_FORM.enrollment_daily_start_time,
-      enrollment_daily_end_time: EMPTY_FORM.enrollment_daily_end_time,
-      open_class_ids: [],
+      term: now.getMonth() >= 6 ? 'Gasal' : 'Genap',
+      academic_year: now.getFullYear(),
       is_active: false,
     })
-    setClassOptions([])
     setFormError(null)
     setModalOpen(true)
   }
@@ -106,52 +98,26 @@ export function SemestersPage() {
     setForm({
       code: row.code || '',
       name: row.name || '',
-      enrollment_start_at: toWibInputValue(row.enrollment_start_at),
-      enrollment_end_at: toWibInputValue(row.enrollment_end_at),
-      enrollment_days: row.enrollment_days?.length ? row.enrollment_days : [...EMPTY_FORM.enrollment_days],
-      enrollment_daily_start_time: String(row.enrollment_daily_start_time || EMPTY_FORM.enrollment_daily_start_time).slice(0, 5),
-      enrollment_daily_end_time: String(row.enrollment_daily_end_time || EMPTY_FORM.enrollment_daily_end_time).slice(0, 5),
-      open_class_ids: (row.available_classes || []).map((item) => Number(item.id)),
       is_active: Boolean(row.is_active),
     })
     setFormError(null)
     setModalOpen(true)
-    setClassOptions([])
-    setLoadingClassOptions(true)
-    try {
-      const response = await api.get(`/admin/classes?semester_id=${row.id}`)
-      setClassOptions(unwrapList(response))
-    } catch (err) {
-      setFormError(err)
-    } finally {
-      setLoadingClassOptions(false)
-    }
   }
 
   const parsedFormError = formError ? parseApiError(formError) : null
   const fieldErrors = parsedFormError?.fieldErrors || {}
-  const invalidDailySchedule = form.enrollment_days.length === 0
-    || !form.enrollment_daily_start_time
-    || !form.enrollment_daily_end_time
-    || form.enrollment_daily_end_time <= form.enrollment_daily_start_time
-
   const handleSubmit = async (e) => {
     e.preventDefault()
     setSaving(true)
     setFormError(null)
     try {
+      const academicYear = Number(form.academic_year)
       const payload = {
-        code: form.code.trim(),
-        name: form.name.trim(),
-        enrollment_start_at: fromWibInputValue(form.enrollment_start_at),
-        enrollment_end_at: fromWibInputValue(form.enrollment_end_at),
-        enrollment_days: form.enrollment_days,
-        enrollment_daily_start_time: form.enrollment_daily_start_time,
-        enrollment_daily_end_time: form.enrollment_daily_end_time,
+        code: editingId ? form.code.trim() : `${academicYear}${form.term === 'Gasal' ? '1' : '2'}`,
+        name: editingId ? form.name.trim() : `Semester ${form.term} ${academicYear}/${academicYear + 1}`,
         is_active: Boolean(form.is_active),
       }
       if (editingId) {
-        payload.open_class_ids = form.open_class_ids
         await api.put(`/admin/semesters/${editingId}`, payload)
         showToast('Data semester berhasil diperbarui.')
       } else {
@@ -329,10 +295,10 @@ export function SemestersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-xl font-semibold text-[#1E293B]">
-            Manajemen Semester & Periode KST
+            Manajemen Semester
           </h2>
           <p className="text-sm text-[#64748B]">
-            Atur periode, jam layanan, dan kelas yang tersedia untuk KST.
+            Atur nama, tahun akademik, dan semester aktif.
           </p>
         </div>
         <LoadingButton icon={Plus} onClick={openCreate}>
@@ -371,7 +337,7 @@ export function SemestersPage() {
               form="semester-form"
               loading={saving}
               loadingText="Menyimpan..."
-              disabled={saving || loadingClassOptions || invalidDailySchedule}
+              disabled={saving}
             >
               Simpan
             </LoadingButton>
@@ -381,7 +347,17 @@ export function SemestersPage() {
         <form id="semester-form" onSubmit={handleSubmit} className="space-y-4">
           {formError && <AlertBanner error={formError} />}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {!editingId ? <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="Periode semester" htmlFor="sem-term" required>
+              <select id="sem-term" value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })} className={getControlClass(false)}>
+                <option value="Gasal">Gasal</option><option value="Genap">Genap</option>
+              </select>
+            </Field>
+            <Field label="Tahun akademik mulai" htmlFor="sem-year" required>
+              <input id="sem-year" type="number" min="2000" max="2100" value={form.academic_year} onChange={(e) => setForm({ ...form, academic_year: e.target.value })} className={getControlClass(false)} />
+            </Field>
+            <p className="sm:col-span-2 text-sm text-slate-500">Semester {form.term} {form.academic_year}/{Number(form.academic_year) + 1} · Kode {form.academic_year}{form.term === 'Gasal' ? '1' : '2'}</p>
+          </div> : <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Field label="Kode" htmlFor="sem-code" required error={fieldErrors.code?.[0]}>
               <input
                 id="sem-code"
@@ -410,136 +386,7 @@ export function SemestersPage() {
                 />
               </Field>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field
-              label="Mulai KST (WIB)"
-              htmlFor="sem-start"
-              required
-              error={fieldErrors.enrollment_start_at?.[0]}
-            >
-              <input
-                id="sem-start"
-                type="datetime-local"
-                value={form.enrollment_start_at}
-                onChange={(e) => setForm({ ...form, enrollment_start_at: e.target.value })}
-                className={getControlClass(Boolean(fieldErrors.enrollment_start_at))}
-              />
-            </Field>
-
-            <Field
-              label="Selesai KST (WIB)"
-              htmlFor="sem-end"
-              required
-              error={fieldErrors.enrollment_end_at?.[0]}
-            >
-              <input
-                id="sem-end"
-                type="datetime-local"
-                value={form.enrollment_end_at}
-                onChange={(e) => setForm({ ...form, enrollment_end_at: e.target.value })}
-                className={getControlClass(Boolean(fieldErrors.enrollment_end_at))}
-              />
-            </Field>
-          </div>
-
-          <div className="space-y-3 rounded-xl border border-slate-200 p-4">
-            <div>
-              <h3 className="text-sm font-semibold text-[#1E293B]">Hari dan jam pengisian</h3>
-              <p className="text-xs text-[#64748B]">Mahasiswa dapat mengubah KST pada jadwal ini selama periode semester berlangsung.</p>
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              {KRS_DAYS.map((day) => (
-                <label key={day.value} className="inline-flex items-center gap-2 text-sm text-[#334155]">
-                  <input
-                    type="checkbox"
-                    checked={form.enrollment_days.includes(day.value)}
-                    onChange={(event) => setForm((prev) => ({
-                      ...prev,
-                      enrollment_days: event.target.checked
-                        ? [...prev.enrollment_days, day.value]
-                        : prev.enrollment_days.filter((item) => item !== day.value),
-                    }))}
-                    className="h-4 w-4 rounded border-slate-300 text-[#4F46E5] focus:ring-[#4F46E5]"
-                  />
-                  {day.label}
-                </label>
-              ))}
-            </div>
-            {form.enrollment_days.length === 0 && <p className="text-xs text-[#BE123C]">Pilih minimal satu hari.</p>}
-            {fieldErrors.enrollment_days?.[0] && <p className="text-xs text-[#BE123C]">{fieldErrors.enrollment_days[0]}</p>}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Jam buka" htmlFor="krs-daily-start" required error={fieldErrors.enrollment_daily_start_time?.[0]}>
-                <input
-                  id="krs-daily-start"
-                  type="time"
-                  required
-                  value={form.enrollment_daily_start_time}
-                  onChange={(event) => setForm((prev) => ({ ...prev, enrollment_daily_start_time: event.target.value }))}
-                  className={getControlClass(Boolean(fieldErrors.enrollment_daily_start_time))}
-                />
-              </Field>
-              <Field label="Jam tutup" htmlFor="krs-daily-end" required error={fieldErrors.enrollment_daily_end_time?.[0]}>
-                <input
-                  id="krs-daily-end"
-                  type="time"
-                  required
-                  value={form.enrollment_daily_end_time}
-                  onChange={(event) => setForm((prev) => ({ ...prev, enrollment_daily_end_time: event.target.value }))}
-                  className={getControlClass(Boolean(fieldErrors.enrollment_daily_end_time))}
-                />
-              </Field>
-            </div>
-            {form.enrollment_daily_end_time && form.enrollment_daily_start_time && form.enrollment_daily_end_time <= form.enrollment_daily_start_time && (
-              <p className="text-xs text-[#BE123C]">Jam tutup harus setelah jam buka.</p>
-            )}
-          </div>
-
-          <div className="space-y-3 rounded-xl border border-slate-200 p-4">
-            <div>
-              <h3 className="text-sm font-semibold text-[#1E293B]">Kelas yang dibuka</h3>
-              <p className="text-xs text-[#64748B]">Dosen, jadwal kuliah, dan kuota mengikuti data kelas paralel.</p>
-            </div>
-            {!editingId ? (
-              <p className="text-sm text-[#64748B]">Simpan semester, lalu pilih kelas yang akan dibuka.</p>
-            ) : loadingClassOptions ? (
-              <p className="text-sm text-[#64748B]">Memuat kelas semester...</p>
-            ) : classOptions.length === 0 ? (
-              <p className="text-sm text-[#64748B]">Belum ada kelas paralel untuk semester ini.</p>
-            ) : (
-              <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-100">
-                {classOptions.map((courseClass) => {
-                  const selected = form.open_class_ids.includes(Number(courseClass.id))
-                  return (
-                    <label key={courseClass.id} className="flex cursor-pointer items-start gap-3 p-3 hover:bg-slate-50">
-                      <input
-                        type="checkbox"
-                        checked={selected}
-                        onChange={(event) => setForm((prev) => ({
-                          ...prev,
-                          open_class_ids: event.target.checked
-                            ? [...prev.open_class_ids, Number(courseClass.id)]
-                            : prev.open_class_ids.filter((id) => id !== Number(courseClass.id)),
-                        }))}
-                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#4F46E5] focus:ring-[#4F46E5]"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-[#1E293B]">
-                          <span>{courseClass.course?.course_code} · {courseClass.course?.course_name}</span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">Kelas {courseClass.class_code}</span>
-                        </span>
-                        <span className="mt-1 block text-xs text-[#64748B]">
-                          {courseClass.lecturer?.user?.name || 'Dosen belum ditentukan'} · {formatDayName(courseClass.day_of_week)} {String(courseClass.start_time).slice(0, 5)}–{String(courseClass.end_time).slice(0, 5)} · Kuota {courseClass.enrolled_count}/{courseClass.quota}
-                        </span>
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            )}
-            {fieldErrors.open_class_ids?.[0] && <p className="text-xs text-[#BE123C]">{fieldErrors.open_class_ids[0]}</p>}
-          </div>
+          </div>}
 
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
             <label className="flex items-center justify-between gap-3 cursor-pointer">

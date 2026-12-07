@@ -223,8 +223,8 @@ class MasterAcademicService
     {
         return DB::transaction(function () use ($data, $actorId) {
             $isActive = (bool) ($data['is_active'] ?? false);
-            $startUtc = $this->parseToUtc($data['enrollment_start_at']);
-            $endUtc = $this->parseToUtc($data['enrollment_end_at']);
+            $startUtc = isset($data['enrollment_start_at']) ? $this->parseToUtc($data['enrollment_start_at']) : null;
+            $endUtc = isset($data['enrollment_end_at']) ? $this->parseToUtc($data['enrollment_end_at']) : null;
 
             if ($isActive) {
                 Semester::where('is_active', true)->update(['is_active' => false]);
@@ -250,8 +250,8 @@ class MasterAcademicService
 
             AuditLogService::log($actorId, 'krs_period_updated', 'semesters', $semester->id, [
                 'code' => $semester->code,
-                'enrollment_start_at' => $startUtc->toIso8601ZuluString(),
-                'enrollment_end_at' => $endUtc->toIso8601ZuluString(),
+                'enrollment_start_at' => $startUtc?->toIso8601ZuluString(),
+                'enrollment_end_at' => $endUtc?->toIso8601ZuluString(),
                 'enrollment_days' => $data['enrollment_days'] ?? KrsAvailabilityService::DEFAULT_DAYS,
                 'enrollment_daily_start_time' => $data['enrollment_daily_start_time'] ?? KrsAvailabilityService::DEFAULT_START_TIME,
                 'enrollment_daily_end_time' => $data['enrollment_daily_end_time'] ?? KrsAvailabilityService::DEFAULT_END_TIME,
@@ -279,8 +279,8 @@ class MasterAcademicService
             $oldOpenClassIds = $semester->availableClasses()->pluck('course_classes.id')->map(fn ($id) => (int) $id)->all();
 
             $isActive = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $wasActive;
-            $startUtc = $this->parseToUtc($data['enrollment_start_at']);
-            $endUtc = $this->parseToUtc($data['enrollment_end_at']);
+            $startUtc = array_key_exists('enrollment_start_at', $data) ? ($data['enrollment_start_at'] ? $this->parseToUtc($data['enrollment_start_at']) : null) : $semester->enrollment_start_at;
+            $endUtc = array_key_exists('enrollment_end_at', $data) ? ($data['enrollment_end_at'] ? $this->parseToUtc($data['enrollment_end_at']) : null) : $semester->enrollment_end_at;
             $schedule = [
                 'enrollment_days' => $data['enrollment_days'] ?? $oldSchedule['enrollment_days'],
                 'enrollment_daily_start_time' => $data['enrollment_daily_start_time'] ?? $oldSchedule['enrollment_daily_start_time'],
@@ -313,8 +313,8 @@ class MasterAcademicService
                 ]);
             }
 
-            $newStart = $startUtc->toIso8601ZuluString();
-            $newEnd = $endUtc->toIso8601ZuluString();
+            $newStart = $startUtc?->toIso8601ZuluString();
+            $newEnd = $endUtc?->toIso8601ZuluString();
 
             if ($oldStart !== $newStart || $oldEnd !== $newEnd) {
                 AuditLogService::log($actorId, 'krs_period_updated', 'semesters', $semester->id, [

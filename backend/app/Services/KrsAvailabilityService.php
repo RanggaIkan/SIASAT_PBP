@@ -30,6 +30,10 @@ class KrsAvailabilityService
             return ['is_open' => false, 'reason' => 'NO_ACTIVE_SEMESTER'];
         }
 
+        if (! $semester->enrollment_start_at || ! $semester->enrollment_end_at) {
+            return ['is_open' => false, 'reason' => 'NOT_CONFIGURED'];
+        }
+
         $nowWib = ($now ?? CarbonImmutable::now('Asia/Jakarta'))->setTimezone('Asia/Jakarta');
         $startWib = $semester->enrollment_start_at->copy()->timezone('Asia/Jakarta');
         $endWib = $semester->enrollment_end_at->copy()->timezone('Asia/Jakarta');

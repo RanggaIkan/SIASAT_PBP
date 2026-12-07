@@ -10,6 +10,7 @@ import StudentsPage from './pages/admin/StudentsPage'
 import LecturersPage from './pages/admin/LecturersPage'
 import CoursesPage from './pages/admin/CoursesPage'
 import SemestersPage from './pages/admin/SemestersPage'
+import KrsSettingsPage from './pages/admin/KrsSettingsPage'
 import ClassesPage from './pages/admin/ClassesPage'
 import TranscriptMonitorPage from './pages/admin/TranscriptMonitorPage'
 import AuditLogsPage from './pages/admin/AuditLogsPage'
@@ -24,6 +25,7 @@ import SchedulePage from './pages/student/SchedulePage'
 import AttendancePage from './pages/student/AttendancePage'
 import TranscriptPage from './pages/student/TranscriptPage'
 import BillingPage from './pages/student/BillingPage'
+import SemesterRegistrationPage from './pages/student/SemesterRegistrationPage'
 import AccountProfilePage from './pages/AccountProfilePage'
 import AccountPasswordPage from './pages/AccountPasswordPage'
 
@@ -56,6 +58,7 @@ export function App() {
 
             {/* Admin routes */}
             <Route path="/admin/billing" element={<RoleShell role="admin"><BillingSettingsPage /></RoleShell>} />
+            <Route path="/admin/krs-settings" element={<RoleShell role="admin"><KrsSettingsPage /></RoleShell>} />
             <Route
               path="/admin/faculties"
               element={
@@ -130,6 +133,7 @@ export function App() {
             />
 
             {/* Student routes */}
+            <Route path="/student/semester-registration" element={<RoleShell role="student"><SemesterRegistrationPage /></RoleShell>} />
             <Route path="/student/billing" element={<RoleShell role="student"><BillingPage /></RoleShell>} />
             <Route
               path="/student/krs"
