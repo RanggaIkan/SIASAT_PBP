@@ -108,6 +108,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/invoices', [BillingController::class, 'index']);
         Route::post('/invoices/{invoiceId}/payments', [BillingController::class, 'pay']);
         Route::post('/payments/{orderId}/verify', [BillingController::class, 'verifyPayment']);
+        Route::post('/payments/{orderId}/resume', [BillingController::class, 'resumePayment']);
         Route::get('/profile', [StudentProfileController::class, 'show']);
         Route::put('/profile', [StudentProfileController::class, 'update']);
         Route::put('/profile/password', [AccountPasswordController::class, 'update']);

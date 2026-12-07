@@ -37,7 +37,7 @@ return [
 
     'midtrans' => [
         'server_key' => env('MIDTRANS_SERVER_KEY'),
-        'client_key' => env('MIDTRANS_CLIENT_KEY'),
+        'client_key' => env('MIDTRANS_CLIENT_KEY', env('MIDTRANS_CLIENT_ID')),
         'signature_secret' => env('MIDTRANS_SIGNATURE_SECRET', env('MIDTRANS_SERVER_KEY')),
         'base_url' => env('MIDTRANS_BASE_URL', 'https://app.sandbox.midtrans.com'),
         'core_url' => env('MIDTRANS_CORE_URL', 'https://api.sandbox.midtrans.com'),

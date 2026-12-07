@@ -39,4 +39,17 @@ class BillingController extends Controller
         $billing->verifyWithGateway($payment);
         return ApiResponse::success(['payment' => $payment->fresh(), 'balance' => $billing->balance($payment->invoice)]);
     }
+
+    public function resumePayment(Request $request, string $orderId): JsonResponse
+    {
+        $payment = InvoicePayment::where('order_id', $orderId)
+            ->where('status', 'pending')
+            ->whereHas('invoice', fn ($q) => $q->where('student_id', $request->user()->student->id))
+            ->firstOrFail();
+        $token = $payment->gateway_payload['token'] ?? null;
+        if (! $token) {
+            return ApiResponse::error('PAYMENT_TOKEN_EXPIRED', 'Transaksi ini tidak bisa dilanjutkan. Buat pembayaran baru.', 409);
+        }
+        return ApiResponse::success(['order_id' => $payment->order_id, 'token' => $token]);
+    }
 }
