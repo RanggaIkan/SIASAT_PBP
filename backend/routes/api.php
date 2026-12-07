@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\Admin\AuditLogController;
+use App\Http\Controllers\Api\Admin\BillingSettingsController;
+use App\Http\Controllers\Api\Student\BillingController;
 use App\Http\Controllers\Api\Admin\FacultyController;
 use App\Http\Controllers\Api\Admin\CourseClassController;
 use App\Http\Controllers\Api\Admin\CourseController;
@@ -57,6 +59,8 @@ Route::prefix('auth')->group(function () {
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::prefix('admin')->middleware('role:admin')->group(function () {
+        Route::get('/billing-settings', [BillingSettingsController::class, 'show']);
+        Route::put('/billing-settings', [BillingSettingsController::class, 'update']);
         Route::get('/faculties', [FacultyController::class, 'index']);
         Route::post('/faculties', [FacultyController::class, 'store']);
         Route::put('/faculties/{facultyId}', [FacultyController::class, 'update']);
@@ -101,6 +105,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     });
 
     Route::prefix('student')->middleware('role:student')->group(function () {
+        Route::get('/invoices', [BillingController::class, 'index']);
+        Route::post('/invoices/{invoiceId}/payments', [BillingController::class, 'pay']);
+        Route::post('/payments/{orderId}/verify', [BillingController::class, 'verifyPayment']);
         Route::get('/profile', [StudentProfileController::class, 'show']);
         Route::put('/profile', [StudentProfileController::class, 'update']);
         Route::put('/profile/password', [AccountPasswordController::class, 'update']);

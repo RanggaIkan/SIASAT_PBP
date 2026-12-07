@@ -15,6 +15,7 @@ import TranscriptMonitorPage from './pages/admin/TranscriptMonitorPage'
 import AuditLogsPage from './pages/admin/AuditLogsPage'
 import FacultiesPage from './pages/admin/FacultiesPage'
 import StudyProgramsPage from './pages/admin/StudyProgramsPage'
+import BillingSettingsPage from './pages/admin/BillingSettingsPage'
 
 import KrsPage from './pages/student/KrsPage'
 import StudyPlanPage from './pages/student/StudyPlanPage'
@@ -22,6 +23,7 @@ import AssignmentsPage from './pages/student/AssignmentsPage'
 import SchedulePage from './pages/student/SchedulePage'
 import AttendancePage from './pages/student/AttendancePage'
 import TranscriptPage from './pages/student/TranscriptPage'
+import BillingPage from './pages/student/BillingPage'
 import AccountProfilePage from './pages/AccountProfilePage'
 import AccountPasswordPage from './pages/AccountPasswordPage'
 
@@ -53,6 +55,7 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
 
             {/* Admin routes */}
+            <Route path="/admin/billing" element={<RoleShell role="admin"><BillingSettingsPage /></RoleShell>} />
             <Route
               path="/admin/faculties"
               element={
@@ -127,6 +130,7 @@ export function App() {
             />
 
             {/* Student routes */}
+            <Route path="/student/billing" element={<RoleShell role="student"><BillingPage /></RoleShell>} />
             <Route
               path="/student/krs"
               element={

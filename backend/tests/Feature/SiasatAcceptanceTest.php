@@ -28,6 +28,13 @@ class SiasatAcceptanceTest extends TestCase
         $this->tokens = [];
         $this->seed(InitialSeeder::class);
         $this->seed(DemoSeeder::class);
+        DB::table('billing_settings')->insert([
+            'id' => 1,
+            'rate_per_credit' => 100000,
+            'due_at' => now()->addMonth(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     // ---------- helpers ----------

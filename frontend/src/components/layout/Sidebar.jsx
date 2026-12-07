@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import {
   BookOpen,
   BookMarked,
+  CreditCard,
   Building2,
   CalendarDays,
   CalendarRange,
@@ -22,6 +23,7 @@ import {
 
 const NAV_BY_ROLE = {
   admin: [
+    { label: 'Pengaturan Tagihan', to: '/admin/billing', icon: CreditCard },
     { label: 'Fakultas', to: '/admin/faculties', icon: Building2 },
     { label: 'Program Studi', to: '/admin/study-programs', icon: BookMarked },
     { label: 'Mahasiswa', to: '/admin/students', icon: Users },
@@ -33,6 +35,7 @@ const NAV_BY_ROLE = {
     { label: 'Jejak Audit', to: '/admin/audit-logs', icon: ScrollText },
   ],
   student: [
+    { label: 'Tagihan', to: '/student/billing', icon: CreditCard },
     { label: 'Jadwal Kuliah', to: '/student/schedule', icon: CalendarDays },
     { label: 'Presensi', to: '/student/attendance', icon: CheckSquare },
     { label: 'Kartu Studi Tetap', to: '/student/study-plan', icon: FileText },

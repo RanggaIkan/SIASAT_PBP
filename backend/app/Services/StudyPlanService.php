@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CourseClass;
+use App\Models\Invoice;
 use App\Models\Semester;
 use App\Models\Student;
 use App\Models\StudyPlan;
@@ -15,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 class StudyPlanService
 {
     public function __construct(
-        private readonly KrsAvailabilityService $krsAvailability
+        private readonly KrsAvailabilityService $krsAvailability,
+        private readonly BillingService $billingService,
     ) {}
 
     public function getStudyPlanForSemester(Student $student, ?int $semesterId = null): array
@@ -51,7 +53,7 @@ class StudyPlanService
 
     public function saveDraft(Student $student, array $classIds): StudyPlan
     {
-        $activeSemester = $this->requireActiveSemesterInKrsWindow();
+        $activeSemester = $this->requireActiveSemesterInKrsWindow($student);
         $normalizedIds = array_values(array_unique(array_map('intval', $classIds)));
 
         return DB::transaction(function () use ($student, $activeSemester, $normalizedIds) {
@@ -103,7 +105,7 @@ class StudyPlanService
 
     public function confirm(Student $student, ?array $classIds = null): StudyPlan
     {
-        $activeSemester = $this->requireActiveSemesterInKrsWindow();
+        $activeSemester = $this->requireActiveSemesterInKrsWindow($student);
 
         return DB::transaction(function () use ($student, $activeSemester, $classIds) {
             $studyPlan = StudyPlan::where('student_id', $student->id)
@@ -161,6 +163,8 @@ class StudyPlanService
 
             $this->syncStudyPlanItems($studyPlan, $classes);
 
+            $this->billingService->issueForStudyPlan($studyPlan);
+
             foreach ($classes as $courseClass) {
                 $courseClass->increment('enrolled_count');
             }
@@ -185,7 +189,7 @@ class StudyPlanService
         });
     }
 
-    private function requireActiveSemesterInKrsWindow(): Semester
+    private function requireActiveSemesterInKrsWindow(Student $student): Semester
     {
         $activeSemester = Semester::where('is_active', true)->first();
 
@@ -211,6 +215,14 @@ class StudyPlanService
                 $message,
                 409
             );
+        }
+
+        $hasPreviousBalance = Invoice::query()->where('student_id', $student->id)
+            ->where('semester_id', '<', $activeSemester->id)
+            ->withSum(['payments as paid_total' => fn ($query) => $query->where('status', 'settlement')], 'amount')
+            ->get()->contains(fn (Invoice $invoice) => (float) $invoice->amount + (float) $invoice->late_fee - (float) ($invoice->paid_total ?? 0) > 0);
+        if ($hasPreviousBalance) {
+            ApiResponse::throwError('PREVIOUS_INVOICE_UNPAID', 'Lunasi tagihan semester sebelumnya sebelum memulai KST.', 403);
         }
 
         return $activeSemester;
