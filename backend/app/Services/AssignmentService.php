@@ -21,6 +21,7 @@ class AssignmentService
     public function lecturerIndex(User $user, int $classId): array
     {
         $courseClass = $this->findClassAndAuthorize($user, $classId);
+        $this->ensureActiveSemester($courseClass);
 
         return [
             'course_class' => $courseClass,
@@ -47,6 +48,7 @@ class AssignmentService
     public function create(User $user, int $classId, array $data): Assignment
     {
         $courseClass = $this->findClassAndAuthorize($user, $classId);
+        $this->ensureActiveSemester($courseClass);
 
         return DB::transaction(function () use ($courseClass, $data) {
             $components = AssessmentComponent::query()
@@ -372,6 +374,13 @@ class AssignmentService
         }
 
         return $courseClass;
+    }
+
+    private function ensureActiveSemester(CourseClass $courseClass): void
+    {
+        if (! $courseClass->semester?->is_active) {
+            ApiResponse::throwError('INACTIVE_SEMESTER', 'Tugas hanya dapat dikelola pada semester aktif.', 409);
+        }
     }
 
     private function validateComponentSelection(CourseClass $courseClass, mixed $componentId, ?int $ignoreAssignmentId = null): void

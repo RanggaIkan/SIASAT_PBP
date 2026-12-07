@@ -62,7 +62,7 @@ export function LecturerAssignmentsPage() {
       try {
         const response = await api.get('/lecturer/classes')
         if (!active) return
-        const list = unwrapList(response)
+        const list = unwrapList(response).filter((courseClass) => courseClass.semester?.is_active === true)
         setClasses(list)
         setSelectedClassId((current) =>
           list.some((item) => String(item.id) === String(current))
@@ -254,7 +254,7 @@ export function LecturerAssignmentsPage() {
       {pageError && <AlertBanner error={pageError} onDismiss={() => setPageError(null)} />}
 
       {!selectedClass ? (
-        <Card><EmptyState title="Belum ada kelas diampu" description="Tugas dapat dibuat setelah kelas ditetapkan kepada Anda." /></Card>
+        <Card><EmptyState title="Belum ada kelas pada semester aktif" /></Card>
       ) : loadingAssignments ? (
         <Card padding="p-0"><SkeletonList rows={3} /></Card>
       ) : assignments.length === 0 ? (

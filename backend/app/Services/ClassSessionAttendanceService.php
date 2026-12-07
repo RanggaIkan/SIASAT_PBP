@@ -89,6 +89,7 @@ class ClassSessionAttendanceService
     public function getClassSessions(User $user, int $classId): array
     {
         $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
+        $this->ensureActiveSemester($courseClass);
 
         $sessions = ClassSession::query()
             ->where('course_class_id', $courseClass->id)
@@ -108,7 +109,7 @@ class ClassSessionAttendanceService
      */
     public function createSession(User $user, int $classId, array $data): array
     {
-        $this->findClassAndAuthorizeLecturer($user, $classId);
+        $this->ensureActiveSemester($this->findClassAndAuthorizeLecturer($user, $classId));
 
         $session = DB::transaction(function () use ($classId, $data) {
             CourseClass::query()->where('id', $classId)->lockForUpdate()->firstOrFail();
@@ -141,7 +142,7 @@ class ClassSessionAttendanceService
      */
     public function updateSession(User $user, int $sessionId, array $data): array
     {
-        $session = $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        $session = $this->findActiveSessionAndAuthorizeLecturer($user, $sessionId);
 
         $session->update([
             'session_date' => $data['session_date'],
@@ -158,7 +159,7 @@ class ClassSessionAttendanceService
      */
     public function deleteSession(User $user, int $sessionId): void
     {
-        $session = $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        $session = $this->findActiveSessionAndAuthorizeLecturer($user, $sessionId);
         $classId = $session->course_class_id;
 
         DB::transaction(function () use ($classId, $sessionId) {
@@ -202,7 +203,7 @@ class ClassSessionAttendanceService
 
     public function saveSessionMaterialFile(User $user, int $sessionId, array $file): array
     {
-        $session = $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        $session = $this->findActiveSessionAndAuthorizeLecturer($user, $sessionId);
         $oldFileId = $session->material_storage_file_id;
         $session->update([
             'material_storage_file_id' => $file['id'],
@@ -221,7 +222,7 @@ class ClassSessionAttendanceService
 
     public function authorizeSessionMaterial(User $user, int $sessionId): ClassSession
     {
-        return $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        return $this->findActiveSessionAndAuthorizeLecturer($user, $sessionId);
     }
 
     /**
@@ -229,7 +230,7 @@ class ClassSessionAttendanceService
      */
     public function updateAttendanceStatus(User $user, int $sessionId, array $data): array
     {
-        $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        $this->findActiveSessionAndAuthorizeLecturer($user, $sessionId);
 
         $targetStatus = $data['attendance_status'];
         $reason = isset($data['reason']) ? trim((string) $data['reason']) : null;
@@ -307,7 +308,7 @@ class ClassSessionAttendanceService
      */
     public function getSessionAttendances(User $user, int $sessionId): array
     {
-        $session = $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        $session = $this->findActiveSessionAndAuthorizeLecturer($user, $sessionId);
 
         $rows = DB::table('study_plan_items as spi')
             ->join('study_plans as sp', function ($join) {
@@ -374,7 +375,7 @@ class ClassSessionAttendanceService
      */
     public function updateStudentAttendance(User $user, int $sessionId, int $studentId, array $data): array
     {
-        $session = $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        $session = $this->findActiveSessionAndAuthorizeLecturer($user, $sessionId);
 
         $isParticipant = StudyPlanItem::query()
             ->where('course_class_id', $session->course_class_id)
@@ -557,7 +558,7 @@ class ClassSessionAttendanceService
         }
 
         $session = ClassSession::query()
-            ->with('courseClass.course')
+            ->with(['courseClass.course', 'courseClass.semester'])
             ->find($sessionId);
 
         if ($session === null) {
@@ -662,6 +663,21 @@ class ClassSessionAttendanceService
         }
 
         return $session;
+    }
+
+    private function findActiveSessionAndAuthorizeLecturer(User $user, int $sessionId): ClassSession
+    {
+        $session = $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        $this->ensureActiveSemester($session->courseClass);
+
+        return $session;
+    }
+
+    private function ensureActiveSemester(CourseClass $courseClass): void
+    {
+        if (! $courseClass->semester?->is_active) {
+            $this->abortError('INACTIVE_SEMESTER', 'Kelas arsip hanya dapat dilihat pada daftar anggota.', 409);
+        }
     }
 
     private function formatSession(ClassSession $session): array

@@ -165,12 +165,14 @@ export function LecturerClassDetailPage() {
     setLoadingClassInfo(true);
     try {
       const res = await api.get('/lecturer/classes');
-      if (reqId !== headerReqRef.current) return;
+      if (reqId !== headerReqRef.current) return null;
       const list = extractList(extractPayload(res), 'classes');
       const matched = list.find((c) => String(c.id) === String(classId));
       if (matched) mergeClassInfo(matched);
+      return matched ?? null;
     } catch {
       // Header fallback handled by tab responses
+      return null;
     } finally {
       if (reqId === headerReqRef.current) {
         setLoadingClassInfo(false);
@@ -221,16 +223,31 @@ export function LecturerClassDetailPage() {
   }, [classId, mergeClassInfo]);
 
   useEffect(() => {
-    fetchClassHeader();
-    if (activeView === 'participants') fetchParticipants();
-    if (activeView === 'attendance') fetchSessions();
+    let active = true;
+
+    async function loadView() {
+      const header = await fetchClassHeader();
+      if (!active) return;
+      if (activeView === 'participants') {
+        fetchParticipants();
+      } else if (header?.semester?.is_active === true) {
+        fetchSessions();
+      } else {
+        setLoadingSessions(false);
+      }
+    }
+
+    loadView();
     return () => {
+      active = false;
       headerReqRef.current += 1;
       participantsReqRef.current += 1;
       sessionsReqRef.current += 1;
       recapReqRef.current += 1;
     };
   }, [activeView, fetchClassHeader, fetchParticipants, fetchSessions]);
+
+  const isActiveSemester = classInfo?.semester?.is_active === true;
 
   // Tab 2 handlers
   const openCreateSessionModal = () => {
@@ -522,7 +539,7 @@ export function LecturerClassDetailPage() {
               </h1>
             </div>
 
-            {classInfo && (
+            {classInfo && isActiveSemester && (
               <div className="flex flex-wrap items-center gap-4 text-sm text-[#64748B]">
                 <span className="inline-flex items-center gap-1.5">
                   <CalendarDays className="h-4 w-4 text-[#4F46E5]" />
@@ -614,7 +631,25 @@ export function LecturerClassDetailPage() {
         </div>
       )}
 
-      {activeView === 'attendance' && (
+      {activeView !== 'participants' && !loadingClassInfo && classInfo && !isActiveSemester && (
+        <Card>
+          <div className="space-y-3">
+            <div>
+              <h2 className="font-heading text-lg font-semibold text-[#1E293B]">Kelas Arsip</h2>
+              <p className="mt-1 text-sm text-[#64748B]">Kelas semester sebelumnya hanya tersedia untuk melihat anggota.</p>
+            </div>
+            <Link
+              to={`/lecturer/classes/${classId}`}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-[#334155] transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]/40"
+            >
+              <Users className="h-4 w-4" />
+              Lihat Anggota
+            </Link>
+          </div>
+        </Card>
+      )}
+
+      {activeView === 'attendance' && isActiveSemester && (
         <div className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -829,7 +864,7 @@ export function LecturerClassDetailPage() {
         </div>
       )}
 
-      {activeView === 'grades' && <ClassGradebook classId={classId} />}
+      {activeView === 'grades' && isActiveSemester && <ClassGradebook classId={classId} />}
 
       {/* MODAL: CREATE / EDIT SESSION */}
       <Modal

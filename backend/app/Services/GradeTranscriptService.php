@@ -75,6 +75,7 @@ class GradeTranscriptService
     public function getClassGrades(User $user, int $classId): array
     {
         $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
+        $this->ensureActiveSemester($courseClass);
         $this->ensureAssignmentComponents($courseClass);
 
         $storedComponents = AssessmentComponent::query()
@@ -200,6 +201,7 @@ class GradeTranscriptService
     public function saveClassGradingSetup(User $user, int $classId, array $setup): array
     {
         $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
+        $this->ensureActiveSemester($courseClass);
         $this->validateGradingSetup($setup);
 
         DB::transaction(function () use ($user, $courseClass, $setup) {
@@ -293,6 +295,7 @@ class GradeTranscriptService
     public function saveClassGrades(User $user, int $classId, array $gradesPayload): array
     {
         $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
+        $this->ensureActiveSemester($courseClass);
 
         DB::transaction(function () use ($user, $courseClass, $gradesPayload) {
             CourseClass::query()->whereKey($courseClass->id)->lockForUpdate()->firstOrFail();
@@ -485,7 +488,7 @@ class GradeTranscriptService
      */
     public function publishClassGrades(User $user, int $classId): array
     {
-        $this->findClassAndAuthorizeLecturer($user, $classId);
+        $this->ensureActiveSemester($this->findClassAndAuthorizeLecturer($user, $classId));
 
         DB::transaction(function () use ($user, $classId) {
             CourseClass::query()->where('id', $classId)->lockForUpdate()->firstOrFail();
@@ -925,6 +928,13 @@ class GradeTranscriptService
         }
 
         return $courseClass;
+    }
+
+    private function ensureActiveSemester(CourseClass $courseClass): void
+    {
+        if (! $courseClass->semester?->is_active) {
+            $this->abortError('INACTIVE_SEMESTER', 'Penilaian hanya dapat dikelola pada semester aktif.', 409);
+        }
     }
 
     private function resolveSemester(?int $semesterId): Semester
