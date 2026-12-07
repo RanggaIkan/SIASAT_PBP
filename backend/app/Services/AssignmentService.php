@@ -210,6 +210,7 @@ class AssignmentService
             ->whereHas('courseClass.studyPlanItems.studyPlan', fn ($query) => $query
                 ->where('student_id', $student->id)
                 ->where('status', 'confirmed'))
+            ->whereHas('courseClass.semester', fn ($query) => $query->where('is_active', true))
             ->orderBy('due_at')
             ->get()
             ->all();
@@ -226,6 +227,7 @@ class AssignmentService
             ->whereHas('courseClass.studyPlanItems.studyPlan', fn ($query) => $query
                 ->where('student_id', $student->id)
                 ->where('status', 'confirmed'))
+            ->whereHas('courseClass.semester', fn ($query) => $query->where('is_active', true))
             ->find($assignmentId);
 
         if (! $assignment) {
