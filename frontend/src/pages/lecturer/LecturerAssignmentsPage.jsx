@@ -18,7 +18,7 @@ import {
   useToast,
 } from '../../components/ui'
 
-const EMPTY_FORM = { title: '', description: '', due_date: '', due_hour: '23', due_minute: '59', assessment_component_id: '' }
+const EMPTY_FORM = { title: '', description: '', due_date: '', due_hour: '23', due_minute: '59' }
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'))
 const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'))
 
@@ -27,7 +27,6 @@ export function LecturerAssignmentsPage() {
   const [classes, setClasses] = useState([])
   const [selectedClassId, setSelectedClassId] = useState('')
   const [assignments, setAssignments] = useState([])
-  const [assessmentComponents, setAssessmentComponents] = useState([])
   const [loadingClasses, setLoadingClasses] = useState(true)
   const [loadingAssignments, setLoadingAssignments] = useState(false)
   const [pageError, setPageError] = useState(null)
@@ -91,7 +90,6 @@ export function LecturerAssignmentsPage() {
       const response = await api.get(`/lecturer/classes/${selectedClassId}/assignments`)
       const payload = unwrapData(response)
       setAssignments(Array.isArray(payload?.assignments) ? payload.assignments : [])
-      setAssessmentComponents(Array.isArray(payload?.assessment_components) ? payload.assessment_components : [])
     } catch (error) {
       setPageError(error)
     } finally {
@@ -106,15 +104,11 @@ export function LecturerAssignmentsPage() {
   const openCreate = () => {
     setEditingAssignment(null)
     const defaultDue = toWibInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString())
-    const nextTaskComponent = assessmentComponents.find((component) =>
-      /^Tugas\s+\d+$/i.test(component.name.trim()) && !component.assignment_id
-    )
     setForm({
       ...EMPTY_FORM,
       due_date: defaultDue.slice(0, 10),
       due_hour: '23',
       due_minute: '59',
-      assessment_component_id: nextTaskComponent ? String(nextTaskComponent.id) : '',
     })
     setFormError(null)
     setDueDateError('')
@@ -126,7 +120,6 @@ export function LecturerAssignmentsPage() {
     setForm({
       title: assignment.title || '',
       description: assignment.description || '',
-      assessment_component_id: assignment.assessment_component_id ? String(assignment.assessment_component_id) : '',
       due_date: toWibInputValue(assignment.due_at).slice(0, 10),
       due_hour: toWibInputValue(assignment.due_at).slice(11, 13),
       due_minute: toWibInputValue(assignment.due_at).slice(14, 16),
@@ -150,7 +143,6 @@ export function LecturerAssignmentsPage() {
       title: form.title.trim(),
       description: form.description.trim() || null,
       due_at: dueAt,
-      assessment_component_id: form.assessment_component_id ? Number(form.assessment_component_id) : null,
     }
     try {
       if (editingAssignment) {
@@ -352,33 +344,6 @@ export function LecturerAssignmentsPage() {
           </Field>
           <Field label="Deskripsi" htmlFor="assignment-description" error={fieldErrors.description?.[0]}>
             <textarea id="assignment-description" rows={4} maxLength={5000} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} className={getControlClass(Boolean(fieldErrors.description))} />
-          </Field>
-          <Field
-            label="Komponen nilai"
-            htmlFor="assignment-component"
-            error={fieldErrors.assessment_component_id?.[0]}
-            helper={assessmentComponents.length > 0
-              ? 'Skor tugas masuk ke komponen ini. Bobot diatur di Penilaian Kelas.'
-              : 'Atur komponen di Penilaian Kelas.'}
-          >
-            <select
-              id="assignment-component"
-              value={form.assessment_component_id}
-              onChange={(event) => setForm((current) => ({ ...current, assessment_component_id: event.target.value }))}
-              className={getControlClass(Boolean(fieldErrors.assessment_component_id))}
-              disabled={Boolean(editingAssignment?.submissions?.some((submission) => submission.score !== null && submission.score !== undefined))}
-            >
-              <option value="">Tanpa komponen</option>
-              {assessmentComponents.map((component) => {
-                const isUsedByAnotherAssignment = component.assignment_id
-                  && Number(component.assignment_id) !== Number(editingAssignment?.id)
-                return (
-                  <option key={component.id} value={component.id} disabled={Boolean(isUsedByAnotherAssignment)}>
-                    {component.name} · {component.weight}%{isUsedByAnotherAssignment ? ' · sudah dipakai' : ''}
-                  </option>
-                )
-              })}
-            </select>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Tanggal tenggat" htmlFor="assignment-due-date" required error={dueDateError || fieldErrors.due_at?.[0]}>

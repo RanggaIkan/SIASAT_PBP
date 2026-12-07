@@ -75,6 +75,7 @@ class GradeTranscriptService
     public function getClassGrades(User $user, int $classId): array
     {
         $courseClass = $this->findClassAndAuthorizeLecturer($user, $classId);
+        $this->ensureAssignmentComponents($courseClass);
 
         $storedComponents = AssessmentComponent::query()
             ->where('course_class_id', $courseClass->id)
@@ -784,6 +785,58 @@ class GradeTranscriptService
                 );
             }
         }
+    }
+
+    private function ensureAssignmentComponents(CourseClass $courseClass): void
+    {
+        DB::transaction(function () use ($courseClass) {
+            $components = AssessmentComponent::query()
+                ->where('course_class_id', $courseClass->id)
+                ->lockForUpdate()
+                ->orderBy('position')
+                ->get();
+            $unlinkedAssignments = Assignment::query()
+                ->where('course_class_id', $courseClass->id)
+                ->whereNull('assessment_component_id')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($unlinkedAssignments->isEmpty()) {
+                return;
+            }
+
+            if ($components->isEmpty()) {
+                foreach (self::DEFAULT_COMPONENTS as $position => $component) {
+                    AssessmentComponent::query()->create([
+                        'course_class_id' => $courseClass->id,
+                        ...$component,
+                        'position' => $position,
+                    ]);
+                }
+                $components = AssessmentComponent::query()
+                    ->where('course_class_id', $courseClass->id)
+                    ->orderBy('position')
+                    ->get();
+            }
+
+            $position = ((int) $components->max('position')) + 1;
+            $componentCount = $components->count();
+            foreach ($unlinkedAssignments as $assignment) {
+                if ($componentCount >= 20) {
+                    break;
+                }
+
+                $component = AssessmentComponent::query()->create([
+                    'course_class_id' => $courseClass->id,
+                    'name' => mb_substr(trim($assignment->title), 0, 120),
+                    'weight' => 0,
+                    'position' => $position++,
+                ]);
+                $assignment->update(['assessment_component_id' => $component->id]);
+                $componentCount++;
+            }
+        });
     }
 
     private function recalculateDraftGradesAfterSetupChange(User $user, CourseClass $courseClass): void

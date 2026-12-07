@@ -49,9 +49,44 @@ class AssignmentService
         $courseClass = $this->findClassAndAuthorize($user, $classId);
 
         return DB::transaction(function () use ($courseClass, $data) {
-            $this->validateComponentSelection($courseClass, $data['assessment_component_id'] ?? null);
+            $components = AssessmentComponent::query()
+                ->where('course_class_id', $courseClass->id)
+                ->lockForUpdate()
+                ->orderBy('position')
+                ->get();
 
-            return $courseClass->assignments()->create($data);
+            // Seed the standard composition so a class without a saved setup can
+            // still see its new task alongside the usual grading components.
+            if ($components->isEmpty()) {
+                foreach (GradeTranscriptService::DEFAULT_COMPONENTS as $position => $component) {
+                    $components->push(AssessmentComponent::query()->create([
+                        'course_class_id' => $courseClass->id,
+                        ...$component,
+                        'position' => $position,
+                    ]));
+                }
+                $components = AssessmentComponent::query()
+                    ->where('course_class_id', $courseClass->id)
+                    ->lockForUpdate()
+                    ->orderBy('position')
+                    ->get();
+            }
+
+            if ($components->count() >= 20) {
+                ApiResponse::throwError('ASSESSMENT_COMPONENT_LIMIT', 'Kelas sudah memiliki batas 20 komponen penilaian.', 422);
+            }
+
+            $component = AssessmentComponent::query()->create([
+                'course_class_id' => $courseClass->id,
+                'name' => mb_substr(trim($data['title']), 0, 120),
+                'weight' => 0,
+                'position' => ((int) $components->max('position')) + 1,
+            ]);
+
+            return $courseClass->assignments()->create([
+                ...$data,
+                'assessment_component_id' => $component->id,
+            ]);
         });
     }
 
@@ -66,7 +101,7 @@ class AssignmentService
 
         DB::transaction(function () use ($assignment, $data) {
             $componentId = $data['assessment_component_id'] ?? null;
-            if ((int) ($componentId ?? 0) !== (int) ($assignment->assessment_component_id ?? 0)) {
+            if (array_key_exists('assessment_component_id', $data) && (int) ($componentId ?? 0) !== (int) ($assignment->assessment_component_id ?? 0)) {
                 if ($assignment->submissions()->whereNotNull('score')->exists()) {
                     ApiResponse::throwError('ASSIGNMENT_COMPONENT_LOCKED', 'Komponen tidak dapat diganti setelah tugas memiliki nilai. Ubah bobot atau nilainya melalui Penilaian Kelas.', 409);
                 }
@@ -74,6 +109,12 @@ class AssignmentService
             }
 
             $assignment->update($data);
+            if (array_key_exists('title', $data) && $assignment->assessment_component_id) {
+                AssessmentComponent::query()
+                    ->whereKey($assignment->assessment_component_id)
+                    ->whereDoesntHave('scores')
+                    ->update(['name' => mb_substr(trim($data['title']), 0, 120)]);
+            }
         });
 
         return $assignment->fresh();

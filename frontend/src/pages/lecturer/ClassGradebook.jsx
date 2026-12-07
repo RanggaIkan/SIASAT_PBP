@@ -84,7 +84,7 @@ export function ClassGradebook({ classId }) {
           : '',
       ])));
       setOverrideReasons(Object.fromEntries(rows.map((row) => [row.student_id, row.grade?.override_reason || ''])));
-      setSetupOpen(!data.grading_setup_configured);
+      setSetupOpen(!data.grading_setup_configured || nextComponents.some((component) => Number(component.weight) <= 0));
     } catch (err) {
       setError(err);
     } finally {
