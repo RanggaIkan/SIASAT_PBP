@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarDays, CheckCircle2, Clock, RefreshCw, Users } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, Download, ExternalLink, FileText, Image as ImageIcon, RefreshCw, Users, Video } from 'lucide-react';
 import api, { unwrapData } from '../../lib/api';
+import { getStudentSessionMaterialPreviewUrl, openStudentSessionMaterial } from '../../lib/assignmentFiles';
+import { PdfViewer } from '../../components/ui/PdfViewer';
 import { formatDayName, formatTimeHm, formatWibTime } from '../../lib/datetime';
 import {
   AlertBanner,
   Card,
   EmptyState,
   LoadingButton,
+  Modal,
   Skeleton,
   StatusBadge,
 } from '../../components/ui';
@@ -58,6 +61,7 @@ function normalizeSession(raw) {
     session_number: raw.session_number,
     session_date: raw.session_date,
     topic: raw.topic,
+    material: raw.material ?? null,
     attendance_status: raw.attendance_status,
     opened_at: raw.opened_at,
     closed_at: raw.closed_at,
@@ -85,6 +89,8 @@ export function AttendancePage() {
   const [classmatesError, setClassmatesError] = useState(null);
 
   const [submittingSessionId, setSubmittingSessionId] = useState(null);
+  const [openingMaterialSessionId, setOpeningMaterialSessionId] = useState(null);
+  const [materialPreview, setMaterialPreview] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const inFlightRef = useRef(new Set());
@@ -328,6 +334,55 @@ export function AttendancePage() {
     );
   };
 
+  const openSessionMaterial = async (session) => {
+    setOpeningMaterialSessionId(session.id);
+    setMaterialPreview({
+      type: session.material.type,
+      id: session.id,
+      name: session.material.name || 'Materi pertemuan',
+      mime: session.material.mime_type,
+      url: session.material.url,
+      loading: session.material.type === 'file',
+    });
+    try {
+      if (session.material.type === 'file') {
+        const url = await getStudentSessionMaterialPreviewUrl(session.id, session.material);
+        setMaterialPreview((current) => current?.id === session.id ? { ...current, loading: false, url } : current);
+      }
+    } catch (err) {
+      setActionError(err);
+      setMaterialPreview(null);
+    } finally {
+      setOpeningMaterialSessionId(null);
+    }
+  };
+
+  const renderSessionMaterial = (session) => {
+    if (session.material?.type === 'link') {
+      return (
+        <button type="button" title={session.material.url} onClick={() => openSessionMaterial(session)} className="inline-flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden text-sm font-medium text-[#4338CA] hover:underline">
+          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <span className="truncate">Buka tautan materi</span>
+        </button>
+      );
+    }
+    if (session.material?.type === 'file') {
+      return (
+        <button
+          type="button"
+          onClick={() => openSessionMaterial(session)}
+          disabled={openingMaterialSessionId === session.id}
+          title={session.material.name}
+          className="inline-flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden text-sm font-medium text-[#4338CA] hover:underline disabled:opacity-60"
+        >
+          {session.material.mime_type?.startsWith('image/') ? <ImageIcon className="h-4 w-4" aria-hidden="true" /> : session.material.mime_type === 'video/mp4' ? <Video className="h-4 w-4" aria-hidden="true" /> : <FileText className="h-4 w-4" aria-hidden="true" />}
+          <span className="truncate">{openingMaterialSessionId === session.id ? 'Membuka materi…' : session.material.name}</span>
+        </button>
+      );
+    }
+    return null;
+  };
+
   const classDisplayName = activeClass
     ? `${activeClass.course_name} ${activeClass.class_code}`.trim()
     : '—';
@@ -512,12 +567,13 @@ export function AttendancePage() {
                 <>
                   <Card title="Daftar Pertemuan" padding="p-0" className="hidden md:block">
                     <div className="overflow-x-auto">
-                      <table className="min-w-full text-left text-sm">
+                      <table className="w-full min-w-full text-left text-sm">
                         <thead className="bg-slate-50 text-xs uppercase tracking-wide text-[#64748B]">
                           <tr>
                             <th className="px-5 py-3.5 font-semibold">Kelas</th>
                             <th className="px-5 py-3.5 font-semibold">Pertemuan</th>
                             <th className="px-5 py-3.5 font-semibold">Topik</th>
+                            <th className="px-5 py-3.5 font-semibold">Materi</th>
                             <th className="px-5 py-3.5 font-semibold">Tanggal</th>
                             <th className="px-5 py-3.5 font-semibold">Status Sesi</th>
                             <th className="px-5 py-3.5 font-semibold">Kehadiran</th>
@@ -525,10 +581,7 @@ export function AttendancePage() {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {sessions.map((session) => (
-                            <tr
-                              key={session.id}
-                              className="transition-colors hover:bg-slate-50/60"
-                            >
+                            <tr key={session.id} className="transition-colors hover:bg-slate-50/60">
                               <td className="whitespace-nowrap px-5 py-4 font-medium text-[#1E293B]">
                                 {classDisplayName}
                               </td>
@@ -537,6 +590,9 @@ export function AttendancePage() {
                               </td>
                               <td className="px-5 py-4 text-[#1E293B]">
                                 {session.topic || '—'}
+                              </td>
+                              <td className="px-5 py-4">
+                                {session.material ? renderSessionMaterial(session) : <span className="text-[#94A3B8]">—</span>}
                               </td>
                               <td className="whitespace-nowrap px-5 py-4 text-[#64748B]">
                                 {formatDateId(session.session_date)}
@@ -576,9 +632,16 @@ export function AttendancePage() {
                             />
                           </div>
 
-                          <p className="text-sm text-[#1E293B]">
-                            {session.topic || '—'}
-                          </p>
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium uppercase tracking-wide text-[#64748B]">Topik</p>
+                              <p className="mt-1 text-sm text-[#1E293B]">{session.topic || '—'}</p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium uppercase tracking-wide text-[#64748B]">Materi</p>
+                              <div className="mt-1">{session.material ? renderSessionMaterial(session) : <span className="text-sm text-[#94A3B8]">—</span>}</div>
+                            </div>
+                          </div>
 
                           <div className="flex items-center justify-between border-t border-slate-100 pt-3">
                             <span className="text-xs text-[#64748B]">
@@ -659,6 +722,46 @@ export function AttendancePage() {
           )}
         </>
       )}
+
+      <Modal
+        isOpen={Boolean(materialPreview)}
+        onClose={() => setMaterialPreview(null)}
+        title={materialPreview?.name || 'Materi pertemuan'}
+        size="xl"
+        footer={(
+          <>
+            {materialPreview?.type === 'file' && (
+              <LoadingButton
+                variant="secondary"
+                icon={Download}
+                onClick={() => openStudentSessionMaterial(materialPreview.id, true).catch(setActionError)}
+              >
+                Unduh materi
+              </LoadingButton>
+            )}
+            <LoadingButton variant="secondary" onClick={() => setMaterialPreview(null)}>Tutup</LoadingButton>
+          </>
+        )}
+      >
+        <div className="h-[68vh] min-h-[300px] overflow-hidden rounded-lg bg-slate-100">
+          {materialPreview?.loading ? (
+            <div className="flex h-full items-center justify-center text-sm text-slate-600">Memuat materi…</div>
+          ) : materialPreview?.type === 'link' ? (
+            <iframe title={materialPreview.name} src={materialPreview.url} className="h-full w-full border-0 bg-white" />
+          ) : materialPreview?.mime === 'application/pdf' ? (
+            <PdfViewer url={materialPreview.url} filename={materialPreview.name} />
+          ) : materialPreview?.mime === 'video/mp4' ? (
+            <video controls playsInline src={materialPreview.url} className="h-full w-full object-contain" />
+          ) : materialPreview?.mime?.startsWith('image/') ? (
+            <img alt={materialPreview.name} src={materialPreview.url} className="h-full w-full object-contain" />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-slate-600">
+              <FileText className="h-9 w-9" aria-hidden="true" />
+              <p>Pratinjau tidak tersedia untuk format ini. Unduh materi untuk membukanya.</p>
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

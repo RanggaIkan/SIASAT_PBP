@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\AssignmentSubmissionFileController;
 use App\Http\Controllers\Api\Lecturer\AttendanceController;
 use App\Http\Controllers\Api\Lecturer\AssignmentController as LecturerAssignmentController;
 use App\Http\Controllers\Api\Lecturer\ClassSessionController;
+use App\Http\Controllers\Api\Lecturer\SessionMaterialUploadController;
 use App\Http\Controllers\Api\Lecturer\GradeController;
 use App\Http\Controllers\Api\Lecturer\LecturerClassController;
 use App\Http\Controllers\Api\Student\CatalogController;
@@ -124,6 +125,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::delete('/assignment-file-drafts/{draftId}', [StudentAssignmentController::class, 'discardDraft']);
         Route::post('/assignment-file-drafts/{draftId}/file-link', [AssignmentSubmissionFileController::class, 'draftLink'])->middleware('throttle:20,1');
         Route::post('/assignment-submissions/{submissionId}/file-link', [AssignmentSubmissionFileController::class, 'studentLink'])->middleware('throttle:20,1');
+        Route::post('/sessions/{sessionId}/material-file-link', [AssignmentSubmissionFileController::class, 'studentSessionMaterialLink'])->middleware('throttle:20,1');
         Route::get('/semesters', [CatalogController::class, 'semesters']);
         Route::get('/classes', [CatalogController::class, 'classes']);
 
@@ -151,6 +153,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::delete('/assignments/{assignmentId}', [LecturerAssignmentController::class, 'destroy']);
         Route::put('/assignment-submissions/{submissionId}/grade', [LecturerAssignmentController::class, 'grade']);
         Route::post('/assignment-submissions/{submissionId}/file-link', [AssignmentSubmissionFileController::class, 'lecturerLink'])->middleware('throttle:20,1');
+        Route::post('/sessions/{sessionId}/material-file-link', [AssignmentSubmissionFileController::class, 'lecturerSessionMaterialLink'])->middleware('throttle:20,1');
+        Route::post('/sessions/{sessionId}/material-uploads', [SessionMaterialUploadController::class, 'begin'])->middleware('throttle:10,1');
+        Route::put('/session-material-uploads/{uploadId}', [SessionMaterialUploadController::class, 'uploadChunk'])->middleware('throttle:150,1');
+        Route::delete('/session-material-uploads/{uploadId}', [SessionMaterialUploadController::class, 'abort'])->middleware('throttle:10,1');
 
         Route::get('/classes/{classId}/sessions', [ClassSessionController::class, 'index']);
         Route::post('/classes/{classId}/sessions', [ClassSessionController::class, 'store']);

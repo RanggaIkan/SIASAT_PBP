@@ -6,16 +6,24 @@ import {
   ClipboardList,
   Clock,
   Edit3,
+  ExternalLink,
+  FileText,
+  Image as ImageIcon,
   LockOpen,
+  LoaderCircle,
   MapPin,
+  Paperclip,
   Plus,
   RefreshCw,
   RotateCcw,
   Trash2,
   Users,
+  Video,
   XCircle,
 } from 'lucide-react';
 import api from '../../lib/api';
+import { getLecturerSessionMaterialPreviewUrl, openLecturerSessionMaterial } from '../../lib/assignmentFiles';
+import { uploadSessionMaterial, validateSessionMaterialFile } from '../../lib/sessionMaterialUpload';
 import {
   formatDayName,
   formatTimeHm,
@@ -33,6 +41,7 @@ import {
   Skeleton,
   StatusBadge,
 } from '../../components/ui';
+import { PdfViewer } from '../../components/ui/PdfViewer';
 
 function extractPayload(res) {
   return res?.data?.data ?? res?.data ?? null;
@@ -103,8 +112,19 @@ export function LecturerClassDetailPage() {
   const [editingSession, setEditingSession] = useState(null);
   const [sessionDateInput, setSessionDateInput] = useState(todayDateInput());
   const [sessionTopicInput, setSessionTopicInput] = useState('');
+  const [sessionMaterialMode, setSessionMaterialMode] = useState('none');
+  const [sessionMaterialUrlInput, setSessionMaterialUrlInput] = useState('');
+  const [sessionMaterialFileInput, setSessionMaterialFileInput] = useState(null);
+  const [sessionMaterialUpload, setSessionMaterialUpload] = useState(null);
+  const [openingMaterialSessionId, setOpeningMaterialSessionId] = useState(null);
+  const [materialPreview, setMaterialPreview] = useState(null);
   const [savingSession, setSavingSession] = useState(false);
   const [sessionModalError, setSessionModalError] = useState(null);
+  const [sessionMaterialLocalError, setSessionMaterialLocalError] = useState('');
+
+  useEffect(() => () => {
+    if (materialPreview?.local && materialPreview.url) URL.revokeObjectURL(materialPreview.url);
+  }, [materialPreview]);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deletingSession, setDeletingSession] = useState(false);
@@ -217,7 +237,12 @@ export function LecturerClassDetailPage() {
     setEditingSession(null);
     setSessionDateInput(todayDateInput());
     setSessionTopicInput('');
+    setSessionMaterialMode('none');
+    setSessionMaterialUrlInput('');
+    setSessionMaterialFileInput(null);
+    setSessionMaterialUpload(null);
     setSessionModalError(null);
+    setSessionMaterialLocalError('');
     setSessionModalOpen(true);
   };
 
@@ -227,35 +252,111 @@ export function LecturerClassDetailPage() {
       session.session_date ? String(session.session_date).slice(0, 10) : todayDateInput()
     );
     setSessionTopicInput(session.topic ?? '');
+    setSessionMaterialMode(session.material?.type ?? 'none');
+    setSessionMaterialUrlInput(session.material?.type === 'link' ? session.material.url : '');
+    setSessionMaterialFileInput(null);
+    setSessionMaterialUpload(null);
     setSessionModalError(null);
+    setSessionMaterialLocalError('');
     setSessionModalOpen(true);
   };
 
   const handleSaveSession = async (e) => {
     e.preventDefault();
+    const uploadValidationError = sessionMaterialMode === 'file' && sessionMaterialFileInput
+      ? validateSessionMaterialFile(sessionMaterialFileInput)
+      : null;
+    const hasExistingFile = editingSession?.material?.type === 'file';
+    if (uploadValidationError) {
+      setSessionMaterialLocalError(uploadValidationError);
+      return;
+    }
+    if (sessionMaterialMode === 'link' && !sessionMaterialUrlInput.trim()) {
+      setSessionMaterialLocalError('Tautan materi wajib diisi.');
+      return;
+    }
+    if (sessionMaterialMode === 'file' && !sessionMaterialFileInput && !hasExistingFile) {
+      setSessionMaterialLocalError('Pilih berkas materi terlebih dahulu.');
+      return;
+    }
+
     setSavingSession(true);
     setSessionModalError(null);
+    setSessionMaterialLocalError('');
     setSessionSuccess('');
+    let retrySession = editingSession;
     try {
       const body = {
         session_date: sessionDateInput,
         topic: sessionTopicInput.trim(),
       };
+      if (sessionMaterialMode === 'link') body.material_url = sessionMaterialUrlInput.trim();
+      if (sessionMaterialMode === 'none' && editingSession?.material) body.remove_material = true;
+
+      let savedSession;
       if (editingSession) {
-        await api.put(`/lecturer/sessions/${editingSession.id}`, body);
-        setSessionSuccess(
-          `Pertemuan ${editingSession.session_number} berhasil diperbarui.`
-        );
+        const response = await api.put(`/lecturer/sessions/${editingSession.id}`, body);
+        savedSession = extractPayload(response);
       } else {
-        await api.post(`/lecturer/classes/${classId}/sessions`, body);
-        setSessionSuccess('Pertemuan baru berhasil dibuat.');
+        const response = await api.post(`/lecturer/classes/${classId}/sessions`, body);
+        savedSession = extractPayload(response);
+        retrySession = savedSession;
+        setEditingSession(savedSession);
       }
+
+      if (sessionMaterialMode === 'file' && sessionMaterialFileInput) {
+        setSessionMaterialUpload({ name: sessionMaterialFileInput.name, phase: 'preparing', percent: 0 });
+        savedSession = await uploadSessionMaterial(savedSession.id, sessionMaterialFileInput, (phase, percent = 0) => {
+          setSessionMaterialUpload({ name: sessionMaterialFileInput.name, phase, percent });
+        });
+      }
+
+      setSessionSuccess(editingSession
+        ? `Pertemuan ${editingSession.session_number} berhasil diperbarui.`
+        : `Pertemuan ${savedSession.session_number} berhasil dibuat.`);
+      setSessionMaterialUpload(null);
       setSessionModalOpen(false);
       await fetchSessions({ silent: true });
     } catch (err) {
+      if (retrySession && !editingSession) setEditingSession(retrySession);
       setSessionModalError(err);
     } finally {
       setSavingSession(false);
+      setSessionMaterialUpload(null);
+    }
+  };
+
+  const handlePreviewLocalMaterial = (file) => {
+    const mime = file.type || '';
+    if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(mime)) {
+      setMaterialPreview({ name: file.name, mime, unsupported: true });
+      return;
+    }
+    setMaterialPreview({ name: file.name, mime, url: URL.createObjectURL(file), local: true });
+  };
+
+  const handleOpenSessionMaterial = async (session) => {
+    const material = session.material;
+    const canPreview = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(material?.mime_type);
+    if (!canPreview) {
+      setOpeningMaterialSessionId(session.id);
+      try {
+        await openLecturerSessionMaterial(session.id, true);
+      } catch (err) {
+        setSessionActionError(err);
+      } finally {
+        setOpeningMaterialSessionId(null);
+      }
+      return;
+    }
+
+    setMaterialPreview({ id: session.id, name: material.name, mime: material.mime_type, loading: true });
+    try {
+      const url = await getLecturerSessionMaterialPreviewUrl(session.id, material);
+      setMaterialPreview((current) => current?.id === session.id ? { ...current, loading: false, url } : current);
+    } catch (err) {
+      setSessionActionError(err);
+      setMaterialPreview(null);
     }
   };
 
@@ -590,6 +691,23 @@ export function LecturerClassDetailPage() {
                         <h3 className="font-heading text-base font-semibold text-[#1E293B]">
                           {session.topic || 'Tanpa topik'}
                         </h3>
+                        {session.material?.type === 'link' && (
+                          <a href={session.material.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4338CA] hover:underline">
+                            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                            Buka tautan materi
+                          </a>
+                        )}
+                        {session.material?.type === 'file' && (
+                          <LoadingButton
+                            variant="soft"
+                            size="sm"
+                            icon={session.material.mime_type?.startsWith('image/') ? ImageIcon : session.material.mime_type === 'video/mp4' ? Video : FileText}
+                            loading={openingMaterialSessionId === session.id}
+                            onClick={() => handleOpenSessionMaterial(session)}
+                          >
+                            {['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(session.material.mime_type) ? 'Lihat materi' : 'Unduh materi'}
+                          </LoadingButton>
+                        )}
                         {(session.opened_at || session.closed_at) && (
                           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#64748B]">
                             {session.opened_at && (
@@ -745,6 +863,7 @@ export function LecturerClassDetailPage() {
       >
         <form id="session-form" onSubmit={handleSaveSession} className="space-y-4">
           {sessionModalError && <AlertBanner error={sessionModalError} />}
+          {sessionMaterialLocalError && <AlertBanner message={sessionMaterialLocalError} variant="error" />}
 
           {!editingSession && (
             <AlertBanner
@@ -806,7 +925,111 @@ export function LecturerClassDetailPage() {
               </p>
             )}
           </div>
+
+          <div className="space-y-2">
+            <label htmlFor="session-material-mode" className="block text-sm font-medium text-[#1E293B]">
+              Materi pertemuan (opsional)
+            </label>
+            <select
+              id="session-material-mode"
+              value={sessionMaterialMode}
+              onChange={(event) => {
+                const mode = event.target.value;
+                setSessionMaterialMode(mode);
+                setSessionMaterialFileInput(null);
+                setSessionMaterialLocalError('');
+                if (mode !== 'link') setSessionMaterialUrlInput('');
+              }}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-[#1E293B] focus:border-[#4F46E5] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30"
+            >
+              <option value="none">Tidak ada</option>
+              <option value="file">Upload berkas</option>
+              <option value="link">Tautan</option>
+            </select>
+
+            {sessionMaterialMode === 'link' && (
+              <div>
+                <label htmlFor="session-material-url" className="mb-1.5 block text-sm font-medium text-[#1E293B]">
+                  Tautan materi
+                </label>
+                <input
+                  id="session-material-url"
+                  type="url"
+                  required
+                  maxLength={2048}
+                  value={sessionMaterialUrlInput}
+                  onChange={(event) => setSessionMaterialUrlInput(event.target.value)}
+                  className={`h-10 w-full rounded-xl border bg-white px-3 text-sm text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 ${sessionModalFieldErrors.material_url ? 'border-[#FECDD3]' : 'border-slate-200 focus:border-[#4F46E5]'}`}
+                />
+                {sessionModalFieldErrors.material_url?.[0] && (
+                  <p className="mt-1 text-xs text-[#BE123C]">{sessionModalFieldErrors.material_url[0]}</p>
+                )}
+              </div>
+            )}
+
+            {sessionMaterialMode === 'file' && (
+              <div className="space-y-2">
+                {editingSession?.material?.type === 'file' && !sessionMaterialFileInput && (
+                  <div className="flex items-center rounded-lg border border-slate-200 bg-white">
+                    <button type="button" onClick={() => handleOpenSessionMaterial(editingSession)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-slate-50">
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-red-50 text-red-700"><FileText size={22} aria-hidden="true" /></span>
+                      <span className="min-w-0"><span className="block truncate text-sm font-semibold">{editingSession.material.name}</span><span className="text-xs text-slate-500">Tersimpan · klik untuk melihat</span></span>
+                    </button>
+                  </div>
+                )}
+                {sessionMaterialFileInput ? (
+                  <div className="flex items-center rounded-lg border border-slate-200 bg-white">
+                    <button type="button" onClick={() => handlePreviewLocalMaterial(sessionMaterialFileInput)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-slate-50">
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-red-50 text-red-700"><FileText size={22} aria-hidden="true" /></span>
+                      <span className="min-w-0"><span className="block truncate text-sm font-semibold">{sessionMaterialFileInput.name}</span><span className="text-xs text-slate-500">{Math.max(1, Math.ceil(sessionMaterialFileInput.size / 1024)).toLocaleString('id-ID')} KB · klik untuk pratinjau</span></span>
+                    </button>
+                    <button type="button" aria-label="Hapus pilihan berkas" onClick={() => setSessionMaterialFileInput(null)} className="mr-1 rounded-md p-2 text-slate-500 hover:bg-slate-100"><XCircle size={17} /></button>
+                  </div>
+                ) : (
+                  <label htmlFor="session-material-file" className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-indigo-300 p-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50 focus-within:ring-2">
+                    <Paperclip className="h-4 w-4" aria-hidden="true" /> Pilih berkas materi
+                  </label>
+                )}
+                <input
+                  id="session-material-file"
+                  type="file"
+                  className="sr-only"
+                  accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.mp4"
+                  onChange={(event) => {
+                    setSessionMaterialFileInput(event.target.files?.[0] ?? null);
+                    event.target.value = '';
+                  }}
+                />
+                <p className="text-xs text-[#64748B]">PDF/Word/PowerPoint 50 MB · Gambar 20 MB · MP4 500 MB</p>
+                {sessionMaterialUpload && (
+                  <div className="flex items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3">
+                    <LoaderCircle className="h-5 w-5 shrink-0 animate-spin text-indigo-600" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-800">{sessionMaterialUpload.name}</p>
+                      <div className="mt-1 flex justify-between text-xs text-slate-600">
+                        <span role="status">{sessionMaterialUpload.phase === 'preparing' ? 'Menyiapkan unggahan…' : sessionMaterialUpload.phase === 'processing' ? 'Memproses berkas…' : 'Mengunggah…'}</span>
+                        {sessionMaterialUpload.phase === 'uploading' && <span>{sessionMaterialUpload.percent}%</span>}
+                      </div>
+                      {sessionMaterialUpload.phase === 'uploading' && (
+                        <div role="progressbar" aria-label={`Mengunggah ${sessionMaterialUpload.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={sessionMaterialUpload.percent} className="mt-2 h-1 overflow-hidden rounded-full bg-indigo-100">
+                          <div className="h-full origin-left rounded-full bg-indigo-600 transition-transform" style={{ transform: `scaleX(${sessionMaterialUpload.percent / 100})` }} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(materialPreview)} onClose={() => setMaterialPreview(null)} variant="viewer" title={materialPreview?.name || 'Pratinjau materi'}>
+        {materialPreview?.loading ? <div className="flex h-full items-center justify-center text-sm text-white/70">Memuat materi…</div>
+          : materialPreview?.unsupported ? <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-white/80"><FileText size={36} /><p>Pratinjau tidak tersedia untuk format ini.</p></div>
+            : materialPreview?.mime === 'application/pdf' ? <PdfViewer url={materialPreview.url} filename={materialPreview.name} />
+              : materialPreview?.mime === 'video/mp4' ? <video controls playsInline src={materialPreview.url} className="h-full w-full object-contain" />
+                : materialPreview?.url ? <img alt={materialPreview.name} src={materialPreview.url} className="h-full w-full object-contain" /> : null}
       </Modal>
 
       {/* MODAL: DELETE SESSION CONFIRM */}

@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Gate;
 
 class ClassSessionAttendanceService
 {
+    public function __construct(private readonly GoogleDriveStorageService $drive) {}
+
     private const STATUS_LABELS = [
         'present' => 'Hadir',
         'excused' => 'Izin',
@@ -115,15 +117,20 @@ class ClassSessionAttendanceService
                 ->where('course_class_id', $classId)
                 ->max('session_number') + 1;
 
-            return ClassSession::query()->create([
+            $session = ClassSession::query()->create([
                 'course_class_id' => $classId,
                 'session_number' => $nextNumber,
                 'session_date' => $data['session_date'],
                 'topic' => $data['topic'],
+                'material_url' => isset($data['material_url']) ? trim((string) $data['material_url']) : null,
                 'attendance_status' => 'not_opened',
                 'opened_at' => null,
                 'closed_at' => null,
             ]);
+
+            $this->applySessionMaterial($session, $data);
+
+            return $session->fresh();
         });
 
         return $this->formatSession($session);
@@ -140,6 +147,8 @@ class ClassSessionAttendanceService
             'session_date' => $data['session_date'],
             'topic' => $data['topic'],
         ]);
+
+        $this->applySessionMaterial($session, $data);
 
         return $this->formatSession($session->fresh());
     }
@@ -185,6 +194,34 @@ class ClassSessionAttendanceService
                 $row->update(['session_number' => $row->session_number - 1]);
             }
         });
+
+        if ($session->material_storage_file_id) {
+            $this->deleteDriveFile($session->material_storage_file_id);
+        }
+    }
+
+    public function saveSessionMaterialFile(User $user, int $sessionId, array $file): array
+    {
+        $session = $this->findSessionAndAuthorizeLecturer($user, $sessionId);
+        $oldFileId = $session->material_storage_file_id;
+        $session->update([
+            'material_storage_file_id' => $file['id'],
+            'material_file_name' => $file['name'],
+            'material_file_mime_type' => $file['mime_type'],
+            'material_file_size' => $file['size'],
+            'material_url' => null,
+        ]);
+
+        if ($oldFileId && $oldFileId !== $file['id']) {
+            $this->deleteDriveFile($oldFileId);
+        }
+
+        return $this->formatSession($session->fresh());
+    }
+
+    public function authorizeSessionMaterial(User $user, int $sessionId): ClassSession
+    {
+        return $this->findSessionAndAuthorizeLecturer($user, $sessionId);
     }
 
     /**
@@ -629,6 +666,22 @@ class ClassSessionAttendanceService
 
     private function formatSession(ClassSession $session): array
     {
+        $material = null;
+        if ($session->material_url) {
+            $material = [
+                'type' => 'link',
+                'name' => $session->material_url,
+                'url' => $session->material_url,
+            ];
+        } elseif ($session->material_storage_file_id) {
+            $material = [
+                'type' => 'file',
+                'name' => $session->material_file_name,
+                'mime_type' => $session->material_file_mime_type,
+                'size' => (int) $session->material_file_size,
+            ];
+        }
+
         return [
             'id' => $session->id,
             'course_class_id' => $session->course_class_id,
@@ -637,12 +690,54 @@ class ClassSessionAttendanceService
                 ? $session->session_date->format('Y-m-d')
                 : (string) $session->session_date,
             'topic' => $session->topic,
+            'material' => $material,
             'attendance_status' => $session->attendance_status,
             'opened_at' => $this->toIsoUtc($session->opened_at),
             'closed_at' => $this->toIsoUtc($session->closed_at),
             'created_at' => $this->toIsoUtc($session->created_at),
             'updated_at' => $this->toIsoUtc($session->updated_at),
         ];
+    }
+
+    private function applySessionMaterial(ClassSession $session, array $data): void
+    {
+        if (! empty($data['remove_material'])) {
+            $oldFileId = $session->material_storage_file_id;
+            $session->update([
+                'material_storage_file_id' => null,
+                'material_file_name' => null,
+                'material_file_mime_type' => null,
+                'material_file_size' => null,
+                'material_url' => null,
+            ]);
+            if ($oldFileId) {
+                $this->deleteDriveFile($oldFileId);
+            }
+            return;
+        }
+
+        if (isset($data['material_url']) && trim((string) $data['material_url']) !== '') {
+            $oldFileId = $session->material_storage_file_id;
+            $session->update([
+                'material_storage_file_id' => null,
+                'material_file_name' => null,
+                'material_file_mime_type' => null,
+                'material_file_size' => null,
+                'material_url' => trim((string) $data['material_url']),
+            ]);
+            if ($oldFileId) {
+                $this->deleteDriveFile($oldFileId);
+            }
+        }
+    }
+
+    private function deleteDriveFile(string $fileId): void
+    {
+        try {
+            $this->drive->delete($fileId);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function formatStudentAttendancePayload(Attendance $attendance, ClassSession $session): array

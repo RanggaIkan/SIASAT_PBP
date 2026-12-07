@@ -51,6 +51,26 @@ export function openLecturerAssignmentFile(submission, download = false) {
   return openFile(`/lecturer/assignment-submissions/${submission.id}/file-link`, download)
 }
 
+export function openStudentSessionMaterial(sessionId, download = false) {
+  return openFile(`/student/sessions/${sessionId}/material-file-link`, download)
+}
+
+export function openLecturerSessionMaterial(sessionId, download = false) {
+  return openFile(`/lecturer/sessions/${sessionId}/material-file-link`, download)
+}
+
+export function getLecturerSessionMaterialPreviewUrl(sessionId, material) {
+  return getPreviewUrl(`/lecturer/sessions/${sessionId}/material-file-link`, {
+    file_mime_type: material?.mime_type,
+  })
+}
+
+export function getStudentSessionMaterialPreviewUrl(sessionId, material) {
+  return getPreviewUrl(`/student/sessions/${sessionId}/material-file-link`, {
+    file_mime_type: material?.mime_type,
+  })
+}
+
 export function getStudentAssignmentPreviewUrl(submission) {
   return getPreviewUrl(`/student/assignment-submissions/${submission.id}/file-link`, submission)
 }
