@@ -11,12 +11,18 @@ class Assignment extends Model
 {
     use HasFactory;
 
+    protected $hidden = ['attachment_storage_file_id'];
+
     protected $fillable = [
         'course_class_id',
         'assessment_component_id',
         'title',
         'description',
         'due_at',
+        'attachment_storage_file_id',
+        'attachment_file_name',
+        'attachment_file_mime_type',
+        'attachment_file_size',
     ];
 
     protected function casts(): array

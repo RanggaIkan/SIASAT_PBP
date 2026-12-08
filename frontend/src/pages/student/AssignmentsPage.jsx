@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Award, CalendarClock, Download, ExternalLink, FileText, Image as ImageIcon, Video, Presentation, LoaderCircle, Paperclip, Send, X } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
-import { downloadDraft, getDraftPreviewUrl, getStudentAssignmentPreviewUrl, openAssignmentFile } from '../../lib/assignmentFiles'
+import { downloadDraft, getDraftPreviewUrl, getStudentAssignmentAttachmentPreviewUrl, getStudentAssignmentPreviewUrl, openAssignmentFile, openStudentAssignmentAttachment } from '../../lib/assignmentFiles'
 import { formatWibDateTime } from '../../lib/datetime'
 import { PdfViewer } from '../../components/ui/PdfViewer'
 import {
@@ -302,6 +302,27 @@ export function AssignmentsPage() {
     }
   }
 
+  const openAssignmentMaterial = async (assignment, download = false) => {
+    const name = assignment.attachment_file_name
+    const mime = assignment.attachment_file_mime_type
+    if (download) {
+      try { await openStudentAssignmentAttachment(assignment.id, true) } catch { showToast('Lampiran tugas tidak dapat diunduh.') }
+      return
+    }
+    if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(mime)) {
+      setPreview({ name, mime, office: true, assignmentAttachment: assignment })
+      return
+    }
+    setPreview({ name, mime, loading: true })
+    try {
+      const url = await getStudentAssignmentAttachmentPreviewUrl(assignment)
+      setPreview((current) => current?.loading && current.name === name ? { ...current, loading: false, url } : current)
+    } catch {
+      setPreview(null)
+      showToast('Lampiran tugas tidak dapat dibuka.')
+    }
+  }
+
   if (loading) return <Card padding="p-0"><SkeletonList rows={5} /></Card>
 
   return (
@@ -374,6 +395,12 @@ export function AssignmentsPage() {
                     </div>
                     <h3 className="font-heading text-base font-semibold text-[#1E293B]">{assignment.title}</h3>
                     {assignment.description && <p className="whitespace-pre-line text-sm text-[#64748B]">{assignment.description}</p>}
+                    {assignment.attachment_file_name && <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                      <button type="button" title={assignment.attachment_file_name} onClick={() => openAssignmentMaterial(assignment)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-indigo-700 hover:underline">
+                        <Paperclip size={16} className="shrink-0" /><span className="truncate">{assignment.attachment_file_name}</span>
+                      </button>
+                      <button type="button" aria-label={`Unduh ${assignment.attachment_file_name}`} onClick={() => openAssignmentMaterial(assignment, true)} className="rounded-md p-2 text-slate-600 hover:bg-slate-100"><Download size={16} /></button>
+                    </div>}
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
                       <span className="inline-flex items-center gap-1.5">
                         <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -531,8 +558,8 @@ export function AssignmentsPage() {
       <Modal isOpen={Boolean(preview)} onClose={() => setPreview(null)} variant="viewer" title={preview?.name || 'Pratinjau berkas'}>
         {preview?.loading ? <div className="flex h-full items-center justify-center text-sm text-white/70">Memuat berkas...</div>
           : preview?.office ? <div className="grid h-full place-content-center justify-items-center gap-3 text-white">
-              <FileText size={32} /><p>Buka dokumen ini di Word atau PowerPoint.</p>
-              <LoadingButton onClick={() => (preview.draft ? downloadDraft(preview.office) : openAssignmentFile(preview.office, true)).catch(() => showToast('Unduhan gagal.'))}>Unduh berkas</LoadingButton>
+              <FileText size={32} /><p>Unduh dokumen untuk membukanya.</p>
+              <LoadingButton onClick={() => (preview.assignmentAttachment ? openStudentAssignmentAttachment(preview.assignmentAttachment.id, true) : preview.draft ? downloadDraft(preview.office) : openAssignmentFile(preview.office, true)).catch(() => showToast('Unduhan gagal.'))}>Unduh berkas</LoadingButton>
             </div>
           : preview?.mime === 'application/pdf' ? <PdfViewer url={preview.url} filename={preview.name} />
             : preview?.mime === 'video/mp4' ? <video controls playsInline src={preview.url} aria-label={preview.name} className="h-full w-full object-contain" />

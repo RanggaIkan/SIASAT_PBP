@@ -131,7 +131,8 @@ class AssignmentService
 
         $this->findClassAndAuthorize($user, (int) $assignment->course_class_id);
         $fileIds = $assignment->submissions()->whereNotNull('storage_file_id')->pluck('storage_file_id')
-            ->concat($assignment->fileDrafts()->pluck('storage_file_id'));
+            ->concat($assignment->fileDrafts()->pluck('storage_file_id'))
+            ->when($assignment->attachment_storage_file_id, fn ($ids) => $ids->push($assignment->attachment_storage_file_id));
         $assignment->delete();
         foreach ($fileIds as $fileId) {
             try {
@@ -295,6 +296,79 @@ class AssignmentService
         }
 
         return $submission;
+    }
+
+    public function authorizeLecturerAssignment(User $user, int $assignmentId): Assignment
+    {
+        $assignment = Assignment::query()->with('courseClass.semester')->find($assignmentId);
+        if (! $assignment) {
+            ApiResponse::throwError('RESOURCE_NOT_FOUND', 'Tugas tidak ditemukan.', 404);
+        }
+
+        $courseClass = $this->findClassAndAuthorize($user, (int) $assignment->course_class_id);
+        $this->ensureActiveSemester($courseClass);
+
+        return $assignment;
+    }
+
+    public function assignmentAttachmentFor(User $user, int $assignmentId): Assignment
+    {
+        if ($user->role === 'lecturer') {
+            return $this->authorizeLecturerAssignment($user, $assignmentId);
+        }
+
+        $studentId = $user->student?->id;
+        if ($user->role !== 'student' || ! $studentId) {
+            ApiResponse::throwError('FORBIDDEN_ROLE', 'Peran ini tidak dapat membuka lampiran tugas.', 403);
+        }
+
+        $assignment = Assignment::query()
+            ->with('courseClass')
+            ->whereHas('courseClass.studyPlanItems.studyPlan', fn ($query) => $query
+                ->where('student_id', $studentId)
+                ->where('status', 'confirmed'))
+            ->whereHas('courseClass.semester', fn ($query) => $query->where('is_active', true))
+            ->find($assignmentId);
+        if (! $assignment) {
+            ApiResponse::throwError('RESOURCE_NOT_FOUND', 'Tugas tidak ditemukan untuk KST Anda.', 404);
+        }
+
+        return $assignment;
+    }
+
+    public function saveAssignmentAttachment(User $user, int $assignmentId, array $file): Assignment
+    {
+        $assignment = $this->authorizeLecturerAssignment($user, $assignmentId);
+        $oldFileId = $assignment->attachment_storage_file_id;
+        $assignment->update([
+            'attachment_storage_file_id' => $file['id'],
+            'attachment_file_name' => $file['name'],
+            'attachment_file_mime_type' => $file['mime_type'],
+            'attachment_file_size' => $file['size'],
+        ]);
+
+        if ($oldFileId && $oldFileId !== $file['id']) {
+            try { $this->driveStorage->delete($oldFileId); } catch (\Throwable $exception) { report($exception); }
+        }
+
+        return $assignment->fresh();
+    }
+
+    public function removeAssignmentAttachment(User $user, int $assignmentId): Assignment
+    {
+        $assignment = $this->authorizeLecturerAssignment($user, $assignmentId);
+        $oldFileId = $assignment->attachment_storage_file_id;
+        $assignment->update([
+            'attachment_storage_file_id' => null,
+            'attachment_file_name' => null,
+            'attachment_file_mime_type' => null,
+            'attachment_file_size' => null,
+        ]);
+        if ($oldFileId) {
+            try { $this->driveStorage->delete($oldFileId); } catch (\Throwable $exception) { report($exception); }
+        }
+
+        return $assignment->fresh();
     }
 
     private function saveSubmission(Assignment $assignment, \App\Models\Student $student, array $payload): Assignment

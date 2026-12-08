@@ -78,3 +78,23 @@ export function getStudentAssignmentPreviewUrl(submission) {
 export function getLecturerAssignmentPreviewUrl(submission) {
   return getPreviewUrl(`/lecturer/assignment-submissions/${submission.id}/file-link`, submission)
 }
+
+export function openLecturerAssignmentAttachment(assignmentId, download = false) {
+  return openFile(`/lecturer/assignments/${assignmentId}/attachment-file-link`, download)
+}
+
+export function getLecturerAssignmentAttachmentPreviewUrl(assignment) {
+  return getPreviewUrl(`/lecturer/assignments/${assignment.id}/attachment-file-link`, {
+    file_mime_type: assignment?.attachment_file_mime_type,
+  })
+}
+
+export function openStudentAssignmentAttachment(assignmentId, download = false) {
+  return openFile(`/student/assignments/${assignmentId}/attachment-file-link`, download)
+}
+
+export function getStudentAssignmentAttachmentPreviewUrl(assignment) {
+  return getPreviewUrl(`/student/assignments/${assignment.id}/attachment-file-link`, {
+    file_mime_type: assignment?.attachment_file_mime_type,
+  })
+}

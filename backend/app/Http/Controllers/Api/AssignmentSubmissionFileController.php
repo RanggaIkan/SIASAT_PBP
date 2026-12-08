@@ -57,6 +57,16 @@ class AssignmentSubmissionFileController extends Controller
         return $this->createSessionMaterialLink($request, $sessionId, 'lecturer');
     }
 
+    public function studentAssignmentAttachmentLink(Request $request, int $assignmentId): JsonResponse
+    {
+        return $this->createAssignmentAttachmentLink($request, $assignmentId, 'student');
+    }
+
+    public function lecturerAssignmentAttachmentLink(Request $request, int $assignmentId): JsonResponse
+    {
+        return $this->createAssignmentAttachmentLink($request, $assignmentId, 'lecturer');
+    }
+
     public function stream(Request $request, string $token): StreamedResponse
     {
         $key = 'assignment-file-link:'.hash('sha256', $token);
@@ -78,6 +88,11 @@ class AssignmentSubmissionFileController extends Controller
             $fileId = $session->material_storage_file_id;
             $fileMimeType = $session->material_file_mime_type;
             $fileName = $session->material_file_name;
+        } elseif (isset($state['assignment_id'])) {
+            $assignment = $this->assignmentService->assignmentAttachmentFor($user, (int) $state['assignment_id']);
+            $fileId = $assignment->attachment_storage_file_id;
+            $fileMimeType = $assignment->attachment_file_mime_type;
+            $fileName = $assignment->attachment_file_name;
         } else {
             $submission = isset($state['draft_id'])
                 ? $this->studentDraft($user, $state['draft_id'])
@@ -155,6 +170,16 @@ class AssignmentSubmissionFileController extends Controller
         }
 
         return $this->issueLink($request, $role, ['class_session_id' => $session->id]);
+    }
+
+    private function createAssignmentAttachmentLink(Request $request, int $assignmentId, string $role): JsonResponse
+    {
+        $assignment = $this->assignmentService->assignmentAttachmentFor($request->user(), $assignmentId);
+        if (! $assignment->attachment_storage_file_id) {
+            ApiResponse::throwError('FILE_NOT_FOUND', 'Lampiran tugas tidak ditemukan.', 404);
+        }
+
+        return $this->issueLink($request, $role, ['assignment_id' => $assignment->id]);
     }
 
     private function issueLink(Request $request, string $role, array $target): JsonResponse

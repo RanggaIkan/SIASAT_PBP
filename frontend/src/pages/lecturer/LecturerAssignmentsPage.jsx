@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Award, CalendarClock, ChevronDown, ClipboardList, Download, ExternalLink, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Award, CalendarClock, ChevronDown, ClipboardList, Download, ExternalLink, FileText, LoaderCircle, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react'
 import api, { unwrapData, unwrapList } from '../../lib/api'
-import { getLecturerAssignmentPreviewUrl, openLecturerAssignmentFile } from '../../lib/assignmentFiles'
+import { getLecturerAssignmentAttachmentPreviewUrl, getLecturerAssignmentPreviewUrl, openLecturerAssignmentAttachment, openLecturerAssignmentFile } from '../../lib/assignmentFiles'
+import { uploadAssignmentAttachment } from '../../lib/assignmentAttachmentUpload'
 import { parseApiError } from '../../lib/apiError'
 import { formatWibDateTime, fromWibInputValue, toWibInputValue } from '../../lib/datetime'
 import { preventInvalidNumericKey, preventInvalidNumericPaste } from '../../lib/numericInput'
@@ -43,6 +44,9 @@ export function LecturerAssignmentsPage() {
   const [savingGrade, setSavingGrade] = useState(false)
   const [dueDateError, setDueDateError] = useState('')
   const [preview, setPreview] = useState(null)
+  const [attachmentFile, setAttachmentFile] = useState(null)
+  const [removeAttachment, setRemoveAttachment] = useState(false)
+  const [attachmentUpload, setAttachmentUpload] = useState(null)
   const nowWibInput = toWibInputValue(new Date().toISOString())
   const minDueDate = nowWibInput.slice(0, 10)
   const minDueTime = nowWibInput.slice(11, 16)
@@ -111,6 +115,9 @@ export function LecturerAssignmentsPage() {
       due_minute: '59',
     })
     setFormError(null)
+    setAttachmentFile(null)
+    setRemoveAttachment(false)
+    setAttachmentUpload(null)
     setDueDateError('')
     setModalOpen(true)
   }
@@ -125,6 +132,9 @@ export function LecturerAssignmentsPage() {
       due_minute: toWibInputValue(assignment.due_at).slice(14, 16),
     })
     setFormError(null)
+    setAttachmentFile(null)
+    setRemoveAttachment(false)
+    setAttachmentUpload(null)
     setDueDateError('')
     setModalOpen(true)
   }
@@ -137,6 +147,7 @@ export function LecturerAssignmentsPage() {
       return
     }
     setSaving(true)
+    setAttachmentUpload(attachmentFile ? { name: attachmentFile.name, phase: 'preparing', percent: 0 } : null)
     setFormError(null)
     setDueDateError('')
     const payload = {
@@ -145,19 +156,51 @@ export function LecturerAssignmentsPage() {
       due_at: dueAt,
     }
     try {
+      let savedAssignment
       if (editingAssignment) {
-        await api.put(`/lecturer/assignments/${editingAssignment.id}`, payload)
-        showToast('Tugas berhasil diperbarui.')
+        savedAssignment = unwrapData(await api.put(`/lecturer/assignments/${editingAssignment.id}`, payload))
       } else {
-        await api.post(`/lecturer/classes/${selectedClassId}/assignments`, payload)
-        showToast('Tugas berhasil dibuat.')
+        savedAssignment = unwrapData(await api.post(`/lecturer/classes/${selectedClassId}/assignments`, payload))
+        setEditingAssignment(savedAssignment)
       }
+
+      if (attachmentFile) {
+        savedAssignment = await uploadAssignmentAttachment(savedAssignment.id, attachmentFile, (phase, percent) => {
+          setAttachmentUpload({ name: attachmentFile.name, phase, percent })
+        })
+      } else if (removeAttachment && savedAssignment.attachment_storage_file_id) {
+        savedAssignment = unwrapData(await api.delete(`/lecturer/assignments/${savedAssignment.id}/attachment`))
+      }
+
+      showToast(editingAssignment ? 'Tugas berhasil diperbarui.' : 'Tugas berhasil dibuat.')
       setModalOpen(false)
       await fetchAssignments()
     } catch (error) {
       setFormError(error)
     } finally {
       setSaving(false)
+      setAttachmentUpload(null)
+    }
+  }
+
+  const openAssignmentAttachment = async (assignment, download = false) => {
+    const mime = assignment.attachment_file_mime_type
+    const name = assignment.attachment_file_name
+    if (download) {
+      try { await openLecturerAssignmentAttachment(assignment.id, true) } catch { showToast('Lampiran tugas tidak dapat diunduh.') }
+      return
+    }
+    if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(mime)) {
+      setPreview({ id: `attachment-${assignment.id}`, name, mime, office: true, assignment })
+      return
+    }
+    setPreview({ id: `attachment-${assignment.id}`, name, mime, loading: true })
+    try {
+      const url = await getLecturerAssignmentAttachmentPreviewUrl(assignment)
+      setPreview((current) => current?.id === `attachment-${assignment.id}` ? { ...current, loading: false, url } : current)
+    } catch {
+      setPreview(null)
+      showToast('Lampiran tugas tidak dapat dibuka.')
     }
   }
 
@@ -273,6 +316,12 @@ export function LecturerAssignmentsPage() {
                       <h3 className="break-words font-heading text-lg font-semibold text-slate-800">{assignment.title}</h3>
                       <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600"><CalendarClock size={14} /> Tenggat {formatWibDateTime(assignment.due_at)}</p>
                       {assignment.description && <p className="mt-3 whitespace-pre-line break-words text-sm text-slate-600">{assignment.description}</p>}
+                      {assignment.attachment_file_name && <div className="mt-3 flex max-w-full flex-wrap items-center gap-2">
+                        <button type="button" onClick={() => openAssignmentAttachment(assignment)} className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-indigo-700 hover:bg-indigo-50">
+                          <Paperclip size={16} className="shrink-0" /><span className="truncate">{assignment.attachment_file_name}</span>
+                        </button>
+                        <button type="button" aria-label={`Unduh ${assignment.attachment_file_name}`} onClick={() => openAssignmentAttachment(assignment, true)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><Download size={16} /></button>
+                      </div>}
                     </div>
                   </div>
                   <div className="flex gap-2">
@@ -344,6 +393,33 @@ export function LecturerAssignmentsPage() {
           </Field>
           <Field label="Deskripsi" htmlFor="assignment-description" error={fieldErrors.description?.[0]}>
             <textarea id="assignment-description" rows={4} maxLength={5000} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} className={getControlClass(Boolean(fieldErrors.description))} />
+          </Field>
+          <Field label="Lampiran tugas" htmlFor="assignment-attachment">
+            {(editingAssignment?.attachment_file_name && !removeAttachment && !attachmentFile) && (
+              <div className="mb-2 flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 p-2">
+                <button type="button" onClick={() => openAssignmentAttachment(editingAssignment)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm text-indigo-700 hover:underline">
+                  <Paperclip size={16} className="shrink-0" /><span className="truncate">{editingAssignment.attachment_file_name}</span>
+                </button>
+                <button type="button" aria-label="Hapus lampiran" onClick={() => setRemoveAttachment(true)} className="rounded-md p-2 text-slate-500 hover:bg-slate-100"><X size={16} /></button>
+              </div>
+            )}
+            {removeAttachment && !attachmentFile && <p className="mb-2 text-sm text-rose-700">Lampiran akan dihapus saat tugas disimpan. <button type="button" className="underline" onClick={() => setRemoveAttachment(false)}>Batalkan</button></p>}
+            {attachmentFile ? (
+              <div className="flex min-w-0 items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm">
+                <Paperclip size={16} className="shrink-0 text-indigo-700" /><span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span>
+                {!saving && <button type="button" aria-label="Hapus pilihan lampiran" onClick={() => setAttachmentFile(null)} className="rounded-md p-1.5 text-slate-600 hover:bg-white"><X size={16} /></button>}
+              </div>
+            ) : (
+              <label htmlFor="assignment-attachment" className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-indigo-300 px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
+                <Paperclip size={16} /> Pilih berkas
+                <input id="assignment-attachment" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.mp4" disabled={saving} onChange={(event) => { setAttachmentFile(event.target.files?.[0] || null); setRemoveAttachment(false) }} className="sr-only" />
+              </label>
+            )}
+            <p className="mt-1.5 text-xs text-slate-500">PDF/Word/PowerPoint maks. 50 MB · Gambar 20 MB · MP4 500 MB</p>
+            {attachmentUpload && <div className="mt-3 rounded-lg bg-indigo-50 p-3" aria-live="polite">
+              <div className="flex items-center gap-2 text-sm text-indigo-800"><LoaderCircle size={16} className="animate-spin" /><span className="min-w-0 flex-1 truncate">{attachmentUpload.phase === 'processing' ? 'Memeriksa berkas…' : attachmentUpload.phase === 'preparing' ? 'Menyiapkan upload…' : `Mengunggah ${attachmentUpload.name}`}</span>{attachmentUpload.phase === 'uploading' && <span>{attachmentUpload.percent}%</span>}</div>
+              {attachmentUpload.phase === 'uploading' && <div role="progressbar" aria-label={`Mengunggah ${attachmentUpload.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={attachmentUpload.percent} className="mt-2 h-1.5 overflow-hidden rounded-full bg-indigo-100"><div className="h-full rounded-full bg-indigo-600 transition-[width]" style={{ width: `${attachmentUpload.percent}%` }} /></div>}
+            </div>}
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Tanggal tenggat" htmlFor="assignment-due-date" required error={dueDateError || fieldErrors.due_at?.[0]}>
@@ -438,6 +514,7 @@ export function LecturerAssignmentsPage() {
 
       <Modal isOpen={Boolean(preview)} onClose={() => setPreview(null)} variant="viewer" title={preview?.name || 'Pratinjau berkas'}>
         {preview?.loading ? <div className="flex h-full items-center justify-center text-sm text-white/70">Memuat berkas...</div>
+          : preview?.office ? <div className="grid h-full place-content-center justify-items-center gap-3 text-white"><FileText size={32} /><p>Unduh dokumen untuk membukanya.</p><LoadingButton onClick={() => openAssignmentAttachment(preview.assignment, true)}>Unduh berkas</LoadingButton></div>
           : preview?.mime === 'application/pdf' ? <PdfViewer url={preview.url} filename={preview.name} />
             : preview?.mime === 'video/mp4' ? <video controls playsInline src={preview.url} className="h-full w-full object-contain" />
             : preview?.url ? <img alt={preview.name} src={preview.url} className="h-full w-full object-contain" /> : null}
