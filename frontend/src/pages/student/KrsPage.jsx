@@ -142,7 +142,7 @@ export function KrsPage() {
   const isConfirmed = studyPlan?.status === 'confirmed'
   const sppUnpaid = Number(registration?.base_spp || 0) > 0 && (!registration?.invoice || Number(registration.invoice.balance ?? registration.base_spp) > 0)
   const isPeriodOpen = krsPeriod === 'KRS_OPEN'
-  const canEdit = isPeriodOpen && !isConfirmed
+  const canEdit = isPeriodOpen && !isConfirmed && !sppUnpaid
   const allowedDays = semester?.enrollment_days?.length
     ? semester.enrollment_days
     : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
@@ -333,6 +333,33 @@ export function KrsPage() {
     )
   }
 
+  if (sppUnpaid) {
+    return (
+      <div className="space-y-5">
+        <div>
+          <h2 className="font-heading text-xl font-semibold text-[#1E293B]">Ambil Mata Kuliah</h2>
+          <p className="text-sm text-[#64748B]">{semester?.name}</p>
+        </div>
+        {pageError && <AlertBanner error={pageError} />}
+        <AlertBanner
+          variant="warning"
+          message={(
+            <span>
+              Anda belum melunasi tagihan registrasi semester ini.{' '}
+              <Link
+                className="font-semibold underline"
+                to={registration?.invoice ? '/student/billing' : '/student/semester-registration'}
+              >
+                {registration?.invoice ? 'Bayar tagihan' : 'Registrasi semester'}
+              </Link>
+              {' '}sebelum mengambil mata kuliah.
+            </span>
+          )}
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-5 pb-24">
       <div>
@@ -348,9 +375,7 @@ export function KrsPage() {
 
       {pageError && <AlertBanner error={pageError} />}
 
-      {sppUnpaid && <AlertBanner variant="warning" message={<span>Anda belum melunasi tagihan registrasi semester ini. <Link className="font-semibold underline" to={registration?.invoice ? '/student/billing' : '/student/semester-registration'}>{registration?.invoice ? 'Bayar tagihan' : 'Registrasi semester'}</Link> sebelum mengambil mata kuliah.</span>} />}
-
-      {!sppUnpaid && !isPeriodOpen && !isConfirmed && (
+      {!isPeriodOpen && !isConfirmed && (
         <AlertBanner
           variant="warning"
           message={
